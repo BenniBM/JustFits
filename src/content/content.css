@@ -1,0 +1,53 @@
+/*
+ * Styles, die direkt in YouTubes DOM wirken (alles andere lebt im Shadow DOM, siehe ui.js).
+ * Greift nur, wenn <html data-jf-phase="…"> gesetzt ist.
+ */
+
+/* Auswahlphase: nicht passende Kacheln ausblenden */
+html[data-jf-phase="selecting"] [data-jf-state="hide"] {
+  display: none !important;
+}
+
+html[data-jf-phase="selecting"] [data-jf-host] {
+  position: relative !important;
+}
+
+/* „+ Zur Session“-Button auf dem Thumbnail */
+.jf-add-btn {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 50;
+  padding: 6px 11px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(22, 24, 27, 0.84);
+  color: #fff;
+  font: 500 12px/1.2 "Roboto", "Segoe UI", system-ui, sans-serif;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  transition: background 0.15s, transform 0.15s;
+}
+.jf-add-btn:hover {
+  background: #2f6f6a;
+  transform: translateY(-1px);
+}
+.jf-add-btn.is-queued {
+  background: #2f6f6a;
+}
+.jf-add-btn.is-queued:hover {
+  background: rgba(22, 24, 27, 0.84);
+}
+.jf-add-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+html:not([data-jf-phase="selecting"]) .jf-add-btn {
+  display: none !important;
+}
+
+/* Bevor der Zustand geladen ist, nichts von YouTube aufblitzen lassen */
+html[data-jf-pending] body {
+  visibility: hidden !important;
+}

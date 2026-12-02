@@ -1,0 +1,16 @@
+body { width: 320px; padding: 18px 18px 10px; }
+.eyebrow { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 0 0 6px; }
+.big { font-size: 34px; font-weight: 500; letter-spacing: -0.02em; margin: 0 0 2px; }
+.section { margin: 14px 0; }
+.label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+.chip { padding: 6px 11px; font-size: 13px; }
+input.custom { width: 74px; border-radius: 999px; padding: 6px 10px; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+.next { background: var(--accent-soft); border-radius: 10px; padding: 10px 12px; margin: 12px 0; }
+.next .k { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.next .v { font-size: 15px; font-weight: 500; }
+ol { margin: 10px 0 0; padding-left: 20px; font-size: 13px; }
+ol li { margin: 3px 0; }
+ol li.current { font-weight: 500; }
+ol li.done { color: var(--muted); text-decoration: line-through; }
+footer { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 6px; text-align: right; }

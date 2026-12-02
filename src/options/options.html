@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>JustFits – Einstellungen</title>
+    <link rel="stylesheet" href="../shared/pages.css" />
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <p class="eyebrow">JustFits</p>
+        <h1>Einstellungen</h1>
+        <p class="muted">Änderungen werden sofort gespeichert und gelten ab der nächsten Session.</p>
+      </header>
+
+      <form id="form" class="card" novalidate>
+        <h2>Session</h2>
+        <label class="field">
+          <span>Standard-Budget</span>
+          <span class="input"><input type="number" name="defaultBudgetMin" min="1" max="720" step="1" /> Min.</span>
+          <small>Vorauswahl auf dem Startbildschirm.</small>
+        </label>
+        <label class="field">
+          <span>Übliche Wiedergabegeschwindigkeit</span>
+          <span class="input"><select name="planningRate"></select></span>
+          <small>Damit wird geplant, ob ein Video ins Budget passt. 12 Min. bei 1,5× kosten 8 Min. Gezählt wird immer die echte Abspielzeit.</small>
+        </label>
+
+        <h2>Ende der Session</h2>
+        <label class="field">
+          <span>Hinweis vor Budgetende</span>
+          <span class="input"><input type="number" name="warnMin" min="0" max="30" step="1" /> Min. vorher</span>
+          <small>0 = kein Hinweis.</small>
+        </label>
+        <label class="field">
+          <span>„Video noch zu Ende schauen“ erlauben</span>
+          <span class="input">wenn weniger als <input type="number" name="graceMaxMin" min="0" max="30" step="1" /> Min. übrig</span>
+          <small>Gilt nur, wenn das Budget mitten im Video abläuft. 0 = nie.</small>
+        </label>
+        <label class="field">
+          <span>Pause nach der Session</span>
+          <span class="input"><input type="number" name="lockMin" min="1" max="1440" step="1" /> Min.</span>
+          <small>So lange zeigt youtube.com nur den Sperrbildschirm.</small>
+        </label>
+
+        <h2>Optional</h2>
+        <label class="field">
+          <span>Tageslimit über alle Sessions</span>
+          <span class="input"><input type="number" name="dailyLimitMin" min="0" max="1440" step="5" /> Min. pro Tag</span>
+          <small>0 = kein Tageslimit.</small>
+        </label>
+        <label class="field check">
+          <input type="checkbox" name="popupStart" />
+          <span>Sessions auch über das Popup starten</span>
+        </label>
+
+        <div class="foot">
+          <span id="saved" class="muted small" aria-live="polite"></span>
+          <button type="button" class="btn link" id="reset">Auf Standard zurücksetzen</button>
+        </div>
+      </form>
+
+      <section class="card about">
+        <h2>Warum so?</h2>
+        <ul>
+          <li><strong>Absicht zuerst:</strong> Du legst Budget und Plan fest, bevor der Sog einsetzt.</li>
+          <li><strong>Natürliches Ende:</strong> Nach der Warteschlange kommt nichts nach.</li>
+          <li><strong>Reibung statt Verbot:</strong> Weiterschauen geht, aber nur mit einer bewussten Handlung.</li>
+        </ul>
+        <p class="muted small">
+          Alles bleibt lokal in deinem Browser (chrome.storage.local). Keine Server, kein Tracking.
+          Empfehlungen, Endscreens, Shorts und Autoplay blendet am besten zusätzlich „Untrap for YouTube“ aus.
+        </p>
+      </section>
+    </main>
+    <script src="../shared/config.js"></script>
+    <script src="options.js"></script>
+  </body>
+</html>

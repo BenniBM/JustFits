@@ -1,0 +1,18 @@
+main { max-width: 640px; margin: 0 auto; padding: 48px 24px 64px; }
+header { margin-bottom: 24px; }
+.eyebrow { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 0 0 6px; }
+h1 { font-size: 30px; }
+.card { margin-bottom: 20px; padding: 24px 28px; }
+.card h2 { margin-top: 26px; padding-top: 18px; border-top: 1px solid var(--line); }
+.card h2:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.field { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; align-items: center; margin: 0 0 18px; }
+.field > span:first-child { font-weight: 500; }
+.field small { grid-column: 1 / -1; color: var(--muted); font-size: 12px; }
+.field .input { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); white-space: nowrap; }
+.field input[type="number"] { width: 84px; text-align: right; }
+.field select { width: 96px; }
+.field.check { grid-template-columns: auto 1fr; justify-content: start; gap: 10px; }
+.field.check input { width: 18px; height: 18px; accent-color: var(--accent); }
+.foot { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; padding-top: 14px; border-top: 1px solid var(--line); }
+.about ul { padding-left: 18px; margin: 0 0 12px; }
+.about li { margin: 6px 0; }
