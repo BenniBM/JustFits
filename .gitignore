@@ -1,4 +1,4 @@
-# Interne Notizen, Konzept und Agenten-Arbeitskopien
+# Internal notes, concept and agent worktrees
 .claude/
 
 # System / Editor
@@ -7,6 +7,6 @@ Thumbs.db
 .vscode/
 .idea/
 
-# Falls später Tooling dazukommt
+# In case tooling is added later
 node_modules/
 *.zip

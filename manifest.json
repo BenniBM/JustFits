@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "JustFits – YouTube mit Zeitbudget",
+  "name": "JustFits – YouTube with a time budget",
   "short_name": "JustFits",
   "version": "0.1.0",
-  "description": "YouTube mit Absicht: Zeitbudget festlegen, nur passende Videos sehen, danach sauber aussteigen.",
+  "description": "YouTube on purpose: set a time budget, see only videos that fit, and stop cleanly when time is up.",
   "permissions": ["storage", "alarms"],
   "host_permissions": ["https://www.youtube.com/*"],
   "background": {

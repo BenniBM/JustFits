@@ -1,6 +1,6 @@
 /*
- * Schlankes Session-Panel (unten rechts, einklappbar), Timer-HUD (unten links) und Toasts.
- * Beide rechnen die Restzeit lokal aus endsAt und ticken jede Sekunde (siehe main.js).
+ * Slim session panel (bottom right, collapsible), timer HUD (bottom left) and toasts.
+ * Both compute the remaining time locally from endsAt and tick every second (see main.js).
  */
 (function (g) {
   'use strict';
@@ -33,25 +33,25 @@
       nothing: h(
         'div',
         { class: 'nothing', hidden: true },
-        h('p', {}, 'Auf dieser Seite passt gerade nichts mehr in deine Restzeit.'),
-        h('button', { class: 'btn secondary', onclick: (e) => endSession(e.currentTarget) }, 'Nichts passt mehr – Session beenden')
+        h('p', {}, 'Nothing on this page fits into your remaining time.'),
+        h('button', { class: 'btn secondary', onclick: (e) => endSession(e.currentTarget) }, 'Nothing fits anymore – end session')
       ),
     };
     const el = h(
       'section',
-      { class: `panel${collapsed ? ' collapsed' : ''}`, 'aria-label': 'Deine Session' },
+      { class: `panel${collapsed ? ' collapsed' : ''}`, 'aria-label': 'Your session' },
       h(
         'div',
         {
           class: 'panel-head',
-          title: 'Ein-/ausklappen',
+          title: 'Expand/collapse',
           onclick: () => {
             collapsed = !collapsed;
             sessionStorage.setItem('jf-panel-collapsed', collapsed ? '1' : '0');
             el.classList.toggle('collapsed', collapsed);
           },
         },
-        h('h3', {}, 'Deine Session'),
+        h('h3', {}, 'Your session'),
         refs.free
       ),
       h(
@@ -60,15 +60,15 @@
         h(
           'div',
           { class: 'stats' },
-          h('p', { class: 'line' }, 'Noch ', refs.remain, ` · bis ${JF.formatTimeOfDay(s.endsAt)} Uhr`),
-          s.plan && h('p', { class: 'line muted' }, `Danach: ${s.plan}`)
+          h('p', { class: 'line' }, refs.remain, ` left · until ${JF.formatTimeOfDay(s.endsAt)}`),
+          s.plan && h('p', { class: 'line muted' }, `Up next: ${s.plan}`)
         ),
         refs.hidden,
         refs.nothing,
         h(
           'div',
           { class: 'panel-foot' },
-          h('button', { class: 'btn link', onclick: (e) => endSession(e.currentTarget) }, 'Session beenden')
+          h('button', { class: 'btn link', onclick: (e) => endSession(e.currentTarget) }, 'End session')
         )
       )
     );
@@ -94,16 +94,16 @@
       this.tick(ctx);
     },
 
-    /** Restzeit und Zähler aktualisieren, ohne neu zu bauen. */
+    /** Update remaining time and counters without rebuilding. */
     tick(ctx) {
       if (!panelEl || !panelEl.isConnected || !ctx || !ctx.state.session) return;
       const rem = JF.remainingSec(ctx.state.session);
       refs.free.textContent = JF.formatClock(rem);
       refs.remain.textContent = JF.formatClock(rem);
       const n = JF.filter.hiddenCount;
-      refs.hidden.textContent = n === 1 ? '1 Video ausgeblendet.' : `${n} Videos ausgeblendet.`;
+      refs.hidden.textContent = n === 1 ? '1 video hidden.' : `${n} videos hidden.`;
       refs.hidden.hidden = n === 0;
-      // Nichts sichtbar, obwohl Videos da sind – oder es kann rechnerisch gar nichts mehr passen.
+      // Nothing visible although there are videos, or nothing can possibly fit anymore.
       const minNeeded = JF.neededSec(1, ctx.settings);
       const nothing = (JF.filter.visibleCount === 0 && n > 0) || rem < minNeeded;
       refs.nothing.hidden = !nothing;
@@ -126,13 +126,13 @@
       let sub;
       let warn = false;
       if (state.phase === P.GRACE) {
-        main = 'Letztes Video';
-        sub = 'danach Pause';
+        main = 'Last video';
+        sub = 'then a break';
         warn = true;
       } else {
         const rem = JF.remainingSec(s);
-        main = `Noch ${JF.formatClock(rem)}`;
-        sub = `bis ${JF.formatTimeOfDay(s.endsAt)}`;
+        main = `${JF.formatClock(rem)} left`;
+        sub = `until ${JF.formatTimeOfDay(s.endsAt)}`;
         warn = settings.warnMin > 0 && rem <= settings.warnMin * 60;
       }
       const mainEl = hudEl.querySelector('.main');
@@ -140,7 +140,7 @@
       if (mainEl.textContent !== main) mainEl.textContent = main;
       if (subEl.textContent !== `· ${sub}`) subEl.textContent = `· ${sub}`;
       hudEl.classList.toggle('warn', warn);
-      hudEl.title = s.plan ? `Danach: ${s.plan}` : 'Restzeit deiner Session';
+      hudEl.title = s.plan ? `Up next: ${s.plan}` : 'Time left in your session';
     },
 
     toast(text, ms = 7000) {

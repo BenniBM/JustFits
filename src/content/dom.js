@@ -1,15 +1,15 @@
 /*
- * Informationen aus YouTubes DOM lesen: Video-ID, Titel, Länge.
- * Alles defensiv – fehlende Elemente führen zu null, nie zu Exceptions.
+ * Read information from YouTube's DOM: video ID, title, length.
+ * Everything is defensive: missing elements lead to null, never to exceptions.
  */
 (function (g) {
   'use strict';
   const JF = g.JF;
   const SEL = JF.SEL;
 
-  /** Zuletzt gesehene Videos (aus Kacheln), damit die Watch-Seite Titel/Länge sofort kennt. */
+  /** Recently seen videos (from tiles), so the watch page knows title/length right away. */
   const known = new Map();
-  /** Cache pro Kachel – YouTube recycelt Elemente, daher Abgleich über href. */
+  /** Cache per tile – YouTube recycles elements, so it's matched by href. */
   const cache = new WeakMap();
 
   function parseHref(href) {
@@ -19,7 +19,7 @@
       if (u.pathname.startsWith('/shorts/')) return { shorts: true };
       if (u.pathname === '/watch') return { id: u.searchParams.get('v') };
     } catch (_) {
-      /* ignorieren */
+      /* ignore */
     }
     return {};
   }
@@ -36,12 +36,12 @@
   }
 
   function readDuration(item) {
-    // 1) bekannte Badge-Elemente
+    // 1) known badge elements
     for (const el of JF.qAll(item, SEL.durationBadge)) {
       const sec = JF.parseDuration(el.textContent);
       if (sec) return sec;
     }
-    // 2) Fallback: kurze Texte im Thumbnail-Bereich auf m:ss prüfen
+    // 2) fallback: check short texts in the thumbnail area for m:ss
     const area = JF.q(item, SEL.thumbnailArea);
     if (!area) return null;
     const walker = document.createTreeWalker(area, NodeFilter.SHOW_TEXT);
@@ -59,7 +59,7 @@
     known,
 
     /**
-     * Kachel einordnen:
+     * Classify a tile:
      *  { kind: 'video', id, title, durationSec } | { kind: 'shorts' | 'live' | 'nodur' | 'ad' | 'other' }
      */
     classify(item) {
@@ -82,7 +82,7 @@
             ? { kind: 'video', id: ref.id, title: readTitle(item, link), durationSec }
             : { kind: 'nodur', id: ref.id };
         }
-        // Nur stabile Ergebnisse cachen – Badges werden manchmal nachgeladen.
+        // Only cache stable results – badges are sometimes loaded later.
         if (info.kind === 'video' || info.kind === 'shorts') cache.set(item, { href, info });
         if (info.kind === 'video') known.set(info.id, { title: info.title, durationSec: info.durationSec });
         return info;
@@ -105,7 +105,7 @@
       return !!(p && p.classList.contains(SEL.adShowingClass));
     },
 
-    /** Titel/Länge des Videos auf der aktuellen Watch-Seite. */
+    /** Title/length of the video on the current watch page. */
     watchInfo() {
       const id = this.currentVideoId();
       if (!id) return null;

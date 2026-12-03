@@ -1,15 +1,15 @@
 /*
- * Längenfilter für alle Listen (Startseite, Abos, Suche, Kanal, Seitenleiste):
- * Sichtbar bleibt nur, was inklusive Puffer in die Restzeit passt (JF.neededSec ≤ Restzeit).
- * Shorts, Live/Premieren, Videos ohne erkennbare Länge, Mixe und Werbung verschwinden immer.
+ * Length filter for all lists (home, subscriptions, search, channel, sidebar):
+ * only what fits into the remaining time including buffer stays visible (JF.neededSec ≤ remaining).
+ * Shorts, live streams/premieres, videos without a detectable length, mixes and ads always disappear.
  *
- * Zustände am Element (data-jf-state, Styles in content.css):
- *   'show' – passt
- *   'soon' – passt noch, fällt aber in < 60 s heraus (dezent ausgegraut)
- *   'hide' – passt nicht
- * Eine Kachel unter der Maus wird erst ausgeblendet, wenn die Maus sie verlässt.
+ * States on the element (data-jf-state, styles in content.css):
+ *   'show' – fits
+ *   'soon' – still fits, but drops out in < 60 s (subtly greyed out)
+ *   'hide' – doesn't fit
+ * A tile under the mouse is only hidden once the mouse leaves it.
  *
- * Ausgeblendet wird nur per Attribut + CSS, YouTubes DOM bleibt intakt.
+ * Hiding happens only via attribute + CSS; YouTube's DOM stays intact.
  */
 (function (g) {
   'use strict';
@@ -42,7 +42,7 @@
     }
   }
 
-  /** Sobald die Maus die Kachel verlässt, neu filtern (dann darf sie verschwinden). */
+  /** Re-filter as soon as the mouse leaves the tile (then it may disappear). */
   function watchLeave(item) {
     if (leaveWatch.has(item)) return;
     leaveWatch.add(item);
@@ -59,14 +59,14 @@
       lastCtx = ctx;
       const s = ctx.state.session;
       const settings = ctx.settings;
-      // In der Verlängerung ist die Zeit schon um → nichts passt mehr.
+      // During the grace period time is already up → nothing fits anymore.
       const rest = ctx.state.phase === JF.PHASE.ACTIVE ? JF.remainingSec(s) : 0;
       let hidden = 0;
       let visible = 0;
 
       if (itemSel) {
         for (const item of document.querySelectorAll(itemSel)) {
-          // Verschachtelte Kacheln (z. B. yt-lockup-view-model in ytd-rich-item-renderer) nur außen behandeln.
+          // Nested tiles (e.g. yt-lockup-view-model inside ytd-rich-item-renderer): only handle the outer one.
           const parent = item.parentElement && item.parentElement.closest(itemSel);
           if (parent) continue;
           const info = JF.dom.classify(item);
@@ -74,7 +74,7 @@
           if (next === 'fit') next = 'show';
           if (next === 'out') {
             const prev = item.getAttribute('data-jf-state');
-            // Kein Wegspringen unter der Maus: bis zum Verlassen nur ausgrauen.
+            // Nothing jumps away under the mouse: only grey it out until the mouse leaves.
             if (info.kind === 'video' && (prev === 'show' || prev === 'soon') && isHovered(item)) {
               next = 'soon';
               watchLeave(item);
@@ -95,7 +95,7 @@
       this.visibleCount = visible;
     },
 
-    /** Nach DOM-Änderungen gedrosselt neu filtern. */
+    /** Re-filter (throttled) after DOM changes. */
     schedule(ctx, delay = 250) {
       lastCtx = ctx;
       if (timer) return;

@@ -1,6 +1,6 @@
 /*
- * Shadow-DOM-Host für alle eigenen Oberflächen (Overlays, Panel, HUD, Toasts).
- * Isoliert von YouTubes CSS und umgekehrt. Ebenen: overlay < panel < hud < toast.
+ * Shadow DOM host for all of our own UI (overlays, panel, HUD, toasts).
+ * Isolated from YouTube's CSS and vice versa. Layers: overlay < panel < hud < toast.
  */
 (function (g) {
   'use strict';
@@ -26,7 +26,7 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 
-/* ---------- Vollbild-Screens ---------- */
+/* ---------- Full-screen screens ---------- */
 .screen {
   position: fixed; inset: 0; pointer-events: auto; overflow: auto; overscroll-behavior: contain;
   background: var(--bg); color: var(--text);
@@ -55,7 +55,7 @@ h2 { font-size: 20px; font-weight: 500; line-height: 1.3; margin: 0 0 8px; }
 .error { color: var(--danger); font-size: 14px; min-height: 1.4em; margin: 0 0 8px; }
 .mono { font-variant-numeric: tabular-nums; }
 
-/* ---------- Bedienelemente ---------- */
+/* ---------- Controls ---------- */
 button { font: inherit; color: inherit; }
 .chip {
   border: 1px solid var(--line); background: var(--card); color: var(--text);
@@ -88,7 +88,7 @@ input:disabled { opacity: .6; }
 .btn:disabled { opacity: .45; cursor: default; filter: none; }
 .actions { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; margin-top: 8px; }
 
-/* ---------- Abschluss / Sperre ---------- */
+/* ---------- Wrap-up / lock ---------- */
 .next {
   background: var(--accent-soft); border-radius: 14px; padding: 18px 20px; margin: 0 0 28px;
 }
@@ -105,7 +105,7 @@ input:disabled { opacity: .6; }
 .exit { margin-top: 12px; padding: 16px; border: 1px dashed var(--line); border-radius: 12px; }
 .phrase { user-select: none; -webkit-user-select: none; font-size: 15px; margin: 0 0 10px; }
 
-/* ---------- Session-Panel ---------- */
+/* ---------- Session panel ---------- */
 .panel {
   position: fixed; right: 16px; bottom: 16px; width: 300px;
   display: flex; flex-direction: column; pointer-events: auto;
@@ -129,7 +129,7 @@ input:disabled { opacity: .6; }
 .nothing .btn { padding: 8px 14px; font-size: 14px; }
 .panel-foot { display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 8px 14px; border-top: 1px solid var(--line); }
 
-/* ---------- Timer-HUD ---------- */
+/* ---------- Timer HUD ---------- */
 .hud {
   position: fixed; left: 16px; bottom: 16px; pointer-events: auto;
   background: rgba(22, 24, 27, .8); color: #f2f2f2; backdrop-filter: blur(6px);
@@ -157,17 +157,17 @@ input:disabled { opacity: .6; }
   function themeIsDark() {
     const html = document.documentElement;
     if (html.hasAttribute('dark')) return true;
-    if (document.querySelector('ytd-app')) return false; // YouTube geladen, helles Theme
+    if (document.querySelector('ytd-app')) return false; // YouTube loaded, light theme
     return matchMedia('(prefers-color-scheme: dark)').matches;
   }
 
   /*
-   * Tastendrücke in unseren Feldern dürfen YouTubes Shortcuts (k, f, i, t, /, …) nicht auslösen.
-   * YouTube lauscht teils schon in der Capture-Phase, daher fangen wir am window ab –
-   * registriert bei document_start, also vor YouTube. Texteingabe selbst (Default-Aktion)
-   * bleibt unberührt; Enter-Handler unserer Felder werden hier direkt aufgerufen.
-   * Fokus-Events ebenso: YouTubes modale Dialoge (tp-yt-iron-overlay, z. B. Cookie-Consent)
-   * haben eine Fokusfalle und würden unseren Eingabefeldern sonst sofort den Fokus klauen.
+   * Key presses in our fields must not trigger YouTube's shortcuts (k, f, i, t, /, …).
+   * YouTube partly listens in the capture phase already, so we intercept at window –
+   * registered at document_start, i.e. before YouTube. Text input itself (the default action)
+   * is untouched; Enter handlers of our fields are called directly from here.
+   * Same for focus events: YouTube's modal dialogs (tp-yt-iron-overlay, e.g. cookie consent)
+   * have a focus trap and would otherwise steal focus from our input fields right away.
    */
   for (const type of ['keydown', 'keyup', 'keypress', 'focus', 'focusin', 'focusout', 'blur']) {
     window.addEventListener(
@@ -184,7 +184,7 @@ input:disabled { opacity: .6; }
     );
   }
 
-  /** Enter-Handler für ein Eingabefeld im Overlay (siehe oben). */
+  /** Enter handler for an input field in the overlay (see above). */
   JF.onEnter = (el, fn) => {
     el._jfOnEnter = fn;
     return el;

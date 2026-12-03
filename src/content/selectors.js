@@ -1,15 +1,15 @@
 /*
- * ALLE YouTube-Selektoren an einem Ort.
- * YouTube ändert sein DOM regelmäßig – wenn etwas nicht mehr erkannt wird, hier anpassen.
- * Jede Liste wird der Reihe nach probiert (erster Treffer gewinnt). Ungültige Selektoren
- * werden still übersprungen, fehlende Elemente (z. B. von Untrap ausgeblendet) sind kein Fehler.
+ * ALL YouTube selectors in one place.
+ * YouTube changes its DOM regularly – if something is no longer detected, adjust it here.
+ * Each list is tried in order (first match wins). Invalid selectors are skipped silently;
+ * missing elements (e.g. hidden by Untrap) are not an error.
  */
 (function (g) {
   'use strict';
   const JF = (g.JF = g.JF || {});
 
   JF.SEL = {
-    /** Einzelne Video-Kacheln (Startseite, Suche, Kanal, Seitenleiste). Verschachtelte Treffer werden ignoriert. */
+    /** Individual video tiles (home, search, channel, sidebar). Nested matches are ignored. */
     items: [
       'ytd-rich-item-renderer',
       'ytd-video-renderer',
@@ -22,10 +22,10 @@
       'yt-lockup-view-model',
     ],
 
-    /** Kacheln, die immer Shorts sind. */
+    /** Tiles that are always Shorts. */
     shortsItems: ['ytd-reel-item-renderer', 'ytm-shorts-lockup-view-model', 'ytm-shorts-lockup-view-model-v2'],
 
-    /** Werbung: eigene Kacheln/Slots oder Marker innerhalb einer normalen Kachel. */
+    /** Ads: dedicated tiles/slots or markers inside a regular tile. */
     ads: [
       'ytd-ad-slot-renderer',
       'ytd-in-feed-ad-layout-renderer',
@@ -38,7 +38,7 @@
       'ytd-statement-banner-renderer',
     ],
 
-    /** Ganze Regale/Slots, die während einer Session komplett verschwinden (Shorts, Werbung). */
+    /** Whole shelves/slots that disappear completely during a session (Shorts, ads). */
     shelves: [
       'ytd-reel-shelf-renderer',
       'ytd-rich-shelf-renderer[is-shorts]',
@@ -54,7 +54,7 @@
       'ytd-statement-banner-renderer',
     ],
 
-    /** Link zum Video innerhalb einer Kachel. */
+    /** Link to the video inside a tile. */
     link: [
       'a#video-title-link[href]',
       'a#video-title[href]',
@@ -65,7 +65,7 @@
       'a[href^="/shorts/"]',
     ],
 
-    /** Titel innerhalb einer Kachel. */
+    /** Title inside a tile. */
     title: [
       '#video-title',
       'a#video-title-link',
@@ -74,9 +74,9 @@
       'h3',
     ],
 
-    /** Zeit-Badge auf dem Thumbnail. Text im Format m:ss oder h:mm:ss. */
+    /** Duration badge on the thumbnail. Text in the format m:ss or h:mm:ss. */
     durationBadge: [
-      // Stand Dez. 2026: <badge-shape><div class="ytBadgeShapeText">12:03</div></badge-shape>
+      // As of Dec 2026: <badge-shape><div class="ytBadgeShapeText">12:03</div></badge-shape>
       'ytd-thumbnail-overlay-time-status-renderer .ytBadgeShapeText',
       '.ytdThumbnailOverlayTimeStatusRendererText',
       'badge-shape .ytBadgeShapeText',
@@ -89,10 +89,10 @@
       '.badge-shape-wiz__text',
     ],
 
-    /** Bereich, in dem notfalls jeder kurze Text auf m:ss geprüft wird (Fallback). */
+    /** Area where, as a fallback, every short text is checked for m:ss. */
     thumbnailArea: ['ytd-thumbnail', 'yt-thumbnail-view-model', 'a#thumbnail', '.yt-lockup-view-model__content-image'],
 
-    /** Marker für Livestreams / Premieren. */
+    /** Markers for live streams / premieres. */
     liveMarkers: [
       'ytd-thumbnail-overlay-time-status-renderer[overlay-style="LIVE"]',
       'ytd-thumbnail-overlay-time-status-renderer[overlay-style="UPCOMING"]',
@@ -103,7 +103,7 @@
     ],
     liveText: /^(live|live now|jetzt live|live jetzt|premiere|upcoming|demnächst|bevorstehend)$/i,
 
-    /** Watch-Seite */
+    /** Watch page */
     video: ['#movie_player video.html5-main-video', 'video.html5-main-video', '#movie_player video', 'ytd-player video'],
     player: ['#movie_player', '.html5-video-player'],
     adShowingClass: 'ad-showing',
@@ -114,33 +114,33 @@
     microformatId: ['meta[itemprop="identifier"]', 'meta[itemprop="videoId"]'],
   };
 
-  /** Erstes passendes Element aus einer Selektorliste. */
+  /** First matching element from a selector list. */
   JF.q = (root, list) => {
     for (const sel of list) {
       try {
         const el = root.querySelector(sel);
         if (el) return el;
       } catch (_) {
-        /* ungültiger Selektor (z. B. :has in altem Browser) */
+        /* invalid selector (e.g. :has in an old browser) */
       }
     }
     return null;
   };
 
-  /** Alle passenden Elemente aus einer Selektorliste (ungültige werden ignoriert). */
+  /** All matching elements from a selector list (invalid ones are ignored). */
   JF.qAll = (root, list) => {
     const out = new Set();
     for (const sel of list) {
       try {
         root.querySelectorAll(sel).forEach((el) => out.add(el));
       } catch (_) {
-        /* ignorieren */
+        /* ignore */
       }
     }
     return [...out];
   };
 
-  /** Komma-Liste nur aus Selektoren, die der Browser versteht. */
+  /** Comma list made only of selectors the browser understands. */
   JF.validSelector = (list) =>
     list
       .filter((sel) => {

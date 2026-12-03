@@ -1,4 +1,4 @@
-/* Options-Seite: liest/schreibt chrome.storage.local.settings, speichert automatisch. */
+/* Options page: reads/writes chrome.storage.local.settings, saves automatically. */
 (function () {
   'use strict';
   const form = document.getElementById('form');
@@ -38,9 +38,9 @@
   let hideTimer = null;
   async function save() {
     const settings = read();
-    fill(settings); // korrigierte Werte anzeigen
+    fill(settings); // show corrected values
     await chrome.storage.local.set({ settings });
-    saved.textContent = 'Gespeichert ✓';
+    saved.textContent = 'Saved ✓';
     clearTimeout(hideTimer);
     hideTimer = setTimeout(() => (saved.textContent = ''), 1800);
   }

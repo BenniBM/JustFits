@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Erzeugt die Extension-Icons (Timer-Ring auf ruhigem Teal) ohne externe Abhängigkeiten.
+"""Generates the extension icons (timer ring on calm teal) without external dependencies.
 
-Aufruf:  python3 tools/make_icons.py
+Usage:  python3 tools/make_icons.py
 """
 import math
 import struct
@@ -11,7 +11,7 @@ from pathlib import Path
 OUT = Path(__file__).resolve().parent.parent / "icons"
 BG = (47, 111, 106)  # #2f6f6a
 FG = (255, 255, 255)
-SS = 4  # Supersampling für weiche Kanten
+SS = 4  # supersampling for smooth edges
 
 
 def png(path, w, h, rgba):
@@ -31,23 +31,23 @@ def png(path, w, h, rgba):
 
 
 def sample(x, y):
-    """x, y in [0,1]. Liefert (rgb, alpha) für einen Punkt."""
-    # abgerundetes Quadrat
+    """x, y in [0,1]. Returns the color for a point, or None if outside."""
+    # rounded square
     r = 0.22
     cx, cy = min(max(x, r), 1 - r), min(max(y, r), 1 - r)
     if (x - cx) ** 2 + (y - cy) ** 2 > r * r:
         return None
     dx, dy = x - 0.5, y - 0.5
     d = math.hypot(dx, dy)
-    # Winkel ab 12 Uhr im Uhrzeigersinn, 0..1
+    # angle from 12 o'clock, clockwise, 0..1
     ang = (math.atan2(dx, -dy) / (2 * math.pi)) % 1.0
     ring = 0.255 <= d <= 0.335
-    # Ring zu 3/4 gefüllt = verbleibendes Budget
+    # ring 3/4 filled = remaining budget
     if ring and ang <= 0.75:
         return FG
     if ring:
         return tuple(int(b + (f - b) * 0.28) for b, f in zip(BG, FG))
-    # Mittelpunkt
+    # center dot
     if d <= 0.07:
         return FG
     return BG

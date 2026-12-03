@@ -1,14 +1,14 @@
 /*
- * Styles, die direkt in YouTubes DOM wirken (alles andere lebt im Shadow DOM, siehe ui.js).
- * Greift nur, wenn <html data-jf-phase="…"> gesetzt ist.
+ * Styles that apply directly to YouTube's DOM (everything else lives in the Shadow DOM, see ui.js).
+ * Only applies when <html data-jf-phase="…"> is set.
  */
 
-/* Laufende Session: nicht passende Kacheln ausblenden */
+/* Running session: hide tiles that don't fit */
 html:is([data-jf-phase="active"], [data-jf-phase="grace"]) [data-jf-state="hide"] {
   display: none !important;
 }
 
-/* „Passt gleich nicht mehr“: dezent ausgegraut, mit kleinem Label */
+/* "Won't fit soon": subtly greyed out, with a small label */
 html[data-jf-phase="active"] [data-jf-state="soon"] {
   position: relative !important;
   opacity: 0.55;
@@ -18,7 +18,7 @@ html[data-jf-phase="active"] [data-jf-state="soon"]:hover {
   opacity: 0.8;
 }
 html[data-jf-phase="active"] [data-jf-state="soon"]::after {
-  content: "passt gleich nicht mehr";
+  content: "won't fit soon";
   position: absolute;
   top: 8px;
   left: 8px;
@@ -32,7 +32,7 @@ html[data-jf-phase="active"] [data-jf-state="soon"]::after {
   pointer-events: none;
 }
 
-/* Bevor der Zustand geladen ist, nichts von YouTube aufblitzen lassen */
+/* Don't let anything from YouTube flash before the state has loaded */
 html[data-jf-pending] body {
   visibility: hidden !important;
 }

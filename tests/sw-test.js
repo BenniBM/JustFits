@@ -1,7 +1,7 @@
 /*
- * Logik-Test für den Service Worker ohne Browser:
+ * Logic test for the service worker, no browser needed:
  *   node tests/sw-test.js
- * Lädt src/background/service-worker.js per vm mit gemocktem chrome-API und steuerbarer Uhr.
+ * Loads src/background/service-worker.js via vm with a mocked chrome API and a controllable clock.
  */
 'use strict';
 const fs = require('fs');
@@ -12,7 +12,7 @@ const assert = require('assert/strict');
 const ROOT = path.join(__dirname, '..');
 const SW_PATH = path.join(ROOT, 'src/background/service-worker.js');
 
-/* ---------- Umgebung ---------- */
+/* ---------- Environment ---------- */
 
 function makeEnv(initialStorage = {}, startTime = Date.UTC(2026, 11, 3, 13, 0, 0)) {
   const clock = { now: startTime };
@@ -129,7 +129,7 @@ function makeEnv(initialStorage = {}, startTime = Date.UTC(2026, 11, 3, 13, 0, 0
     },
     async fireAlarm(name) {
       for (const l of listeners.alarm) l({ name });
-      return send({ type: 'getState' }); // wartet, bis die Kette durch ist
+      return send({ type: 'getState' }); // waits until the chain has finished
     },
     state: () => clone(store.state),
   };
@@ -142,16 +142,16 @@ const MIN = 60000;
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
 
-test('Filterformel: neededSec und fitState', () => {
+test('Filter formula: neededSec and fitState', () => {
   const { JF } = makeEnv();
   const set = JF.withDefaults();
-  assert.equal(JF.neededSec(120, set), 180); // 2:00 → 3:00 (Mindestpuffer 60 s)
+  assert.equal(JF.neededSec(120, set), 180); // 2:00 → 3:00 (minimum buffer 60 s)
   assert.equal(JF.neededSec(600, set), 690); // 10:00 → 11:30
   assert.equal(JF.neededSec(1200, set), 1380); // 20:00 → 23:00
-  assert.equal(JF.neededSec(1200, { ...set, planningRate: 2 }), 690); // 10:00 effektiv → 11:30
+  assert.equal(JF.neededSec(1200, { ...set, planningRate: 2 }), 690); // 10:00 effective → 11:30
   assert.equal(JF.neededSec(600, { ...set, bufferPct: 0, bufferMinSec: 0 }), 600);
   assert.equal(JF.neededSec(600, { ...set, bufferPct: 50 }), 900);
-  assert.equal(JF.fitState(600, 690, set), 'soon'); // passt genau, fällt aber gleich raus
+  assert.equal(JF.fitState(600, 690, set), 'soon'); // fits exactly, but drops out soon
   assert.equal(JF.fitState(600, 749, set), 'soon');
   assert.equal(JF.fitState(600, 750, set), 'fit');
   assert.equal(JF.fitState(600, 689, set), 'out');
@@ -160,23 +160,23 @@ test('Filterformel: neededSec und fitState', () => {
   assert.equal(JF.remainingSec({ endsAt: 1000 }, 5000), 0);
 });
 
-test('Start: endsAt = startedAt + Budget, Alarme gesetzt, Badge', async () => {
+test('Start: endsAt = startedAt + budget, alarms set, badge', async () => {
   const env = makeEnv();
-  const r = await env.send({ type: 'startSession', budgetMin: 30, plan: 'Zur Hochschule fahren', url: '/feed/subscriptions' });
+  const r = await env.send({ type: 'startSession', budgetMin: 30, plan: 'Fold the laundry', url: '/feed/subscriptions' });
   assert.equal(r.ok, true, r.error);
   const s = env.state().session;
   assert.equal(env.state().phase, 'active');
   assert.equal(s.startedAt, env.clock.now);
   assert.equal(s.endsAt, env.clock.now + 30 * MIN);
   assert.equal(s.budgetSec, 1800);
-  assert.equal(s.plan, 'Zur Hochschule fahren');
+  assert.equal(s.plan, 'Fold the laundry');
   assert.equal(s.lastBrowseUrl, '/feed/subscriptions');
   assert.equal(env.alarms.get('jf-end').scheduledTime, s.endsAt + 250);
   assert.equal(env.alarms.get('jf-warn').scheduledTime, s.endsAt - 2 * MIN);
   assert.ok(env.alarms.get('jf-refresh'));
   assert.equal(env.badge.text, '30m');
 
-  // Zeit läuft in echter Uhrzeit, egal ob etwas abgespielt wird.
+  // Time runs in wall-clock time, whether or not anything is playing.
   env.advance(10 * MIN);
   const g = await env.send({ type: 'getState' });
   assert.equal(JSON.stringify(g.state.session.endsAt), JSON.stringify(s.endsAt));
@@ -188,26 +188,26 @@ test('Start: endsAt = startedAt + Budget, Alarme gesetzt, Badge', async () => {
   assert.equal((await tiny.send({ type: 'startSession', budgetMin: 0.5 })).ok, false);
 });
 
-test('openVideo: passt / passt nicht / bleibt freigegeben', async () => {
+test('openVideo: fits / does not fit / stays allowed', async () => {
   const env = makeEnv();
   await env.send({ type: 'startSession', budgetMin: 15 });
-  // 12:00 → benötigt 13:48 ≤ 15:00
+  // 12:00 → needs 13:48 ≤ 15:00
   let r = await env.send({ type: 'openVideo', id: 'abcdefghijk', title: 'Video A', durationSec: 720 });
   assert.equal(r.allowed, true);
   assert.equal(env.state().session.currentVideo.id, 'abcdefghijk');
-  // Restzeit schrumpft, Video bleibt freigegeben (z. B. Neuladen)
+  // remaining time shrinks, video stays allowed (e.g. reload)
   env.advance(5 * MIN);
   r = await env.send({ type: 'openVideo', id: 'abcdefghijk', title: 'Video A', durationSec: 720 });
   assert.equal(r.allowed, true);
-  // anderes 12-Min.-Video passt nicht mehr in 10 Min.
+  // another 12 min video no longer fits into 10 min
   r = await env.send({ type: 'openVideo', id: 'zzzzzzzzzzz', title: 'Video B', durationSec: 720 });
   assert.equal(r.allowed, false);
   assert.ok(Math.abs(r.remainingSec - 600) < 1);
   assert.equal(env.state().session.currentVideo.id, 'abcdefghijk');
-  // ohne Länge (Live) → nein
+  // no length (live) → no
   r = await env.send({ type: 'openVideo', id: 'livelivelive', title: 'Live', durationSec: null });
   assert.equal(r.allowed, false);
-  // Fortschritt zählt nur für die Zusammenfassung
+  // progress only counts for the summary
   await env.send({ type: 'progress', videoId: 'abcdefghijk', seconds: 5, remainingSec: 300 });
   await env.send({ type: 'progress', videoId: 'zzzzzzzzzzz', seconds: 5, remainingSec: 300 });
   const s = env.state().session;
@@ -216,11 +216,11 @@ test('openVideo: passt / passt nicht / bleibt freigegeben', async () => {
   assert.equal(s.endsAt, s.startedAt + 15 * MIN);
 });
 
-test('videoEnded: zurück zur Auswahlseite, bei zu wenig Restzeit Abschluss', async () => {
+test('videoEnded: back to the browse page, wrap-up if too little time is left', async () => {
   const env = makeEnv();
   await env.send({ type: 'startSession', budgetMin: 10, url: '/' });
   await env.send({ type: 'setBrowseUrl', url: 'https://www.youtube.com/results?search_query=minutephysics' });
-  await env.send({ type: 'setBrowseUrl', url: 'https://www.youtube.com/watch?v=abcdefghijk' }); // ignoriert
+  await env.send({ type: 'setBrowseUrl', url: 'https://www.youtube.com/watch?v=abcdefghijk' }); // ignored
   await env.send({ type: 'openVideo', id: 'abcdefghijk', title: 'A', durationSec: 180 });
   env.advance(3 * MIN);
   let r = await env.send({ type: 'videoEnded', videoId: 'abcdefghijk' });
@@ -229,7 +229,7 @@ test('videoEnded: zurück zur Auswahlseite, bei zu wenig Restzeit Abschluss', as
   assert.equal(env.state().phase, 'active');
 
   await env.send({ type: 'openVideo', id: 'bbbbbbbbbbb', title: 'B', durationSec: 240 });
-  env.advance(5 * MIN + 30000); // Rest 1:30 < Mindestpuffer + 1 Min.
+  env.advance(5 * MIN + 30000); // 1:30 left < minimum buffer + 1 min
   r = await env.send({ type: 'videoEnded', videoId: 'bbbbbbbbbbb' });
   assert.equal(r.url, undefined);
   const st = env.state();
@@ -238,9 +238,9 @@ test('videoEnded: zurück zur Auswahlseite, bei zu wenig Restzeit Abschluss', as
   assert.equal(st.lock.graceOffer, null);
 });
 
-test('Zeit um ohne laufendes Video → direkt Sperre, ohne Angebot', async () => {
+test('Time up without a playing video → lock right away, no offer', async () => {
   const env = makeEnv();
-  await env.send({ type: 'startSession', budgetMin: 5, plan: 'Lernen' });
+  await env.send({ type: 'startSession', budgetMin: 5, plan: 'Study' });
   const startedAt = env.state().session.startedAt;
   env.advance(5 * MIN + 1000);
   await env.fireAlarm('jf-end');
@@ -251,21 +251,21 @@ test('Zeit um ohne laufendes Video → direkt Sperre, ohne Angebot', async () =>
   assert.equal(st.lock.endedAt, startedAt + 5 * MIN);
   assert.equal(st.lock.until, startedAt + 5 * MIN + 60 * MIN);
   assert.equal(st.lock.summary.usedSec, 300);
-  assert.equal(st.lock.summary.plan, 'Lernen');
+  assert.equal(st.lock.summary.plan, 'Study');
   assert.equal(st.session, null);
   assert.equal(env.badge.text, '60m');
   assert.ok(env.alarms.get('jf-lock-end'));
   assert.equal(env.alarms.get('jf-end'), undefined);
 });
 
-test('Zeit um mitten im Video mit kurzem Rest → Angebot, grace, danach Sperre', async () => {
+test('Time up mid-video with little left → offer, grace, then lock', async () => {
   const env = makeEnv();
   await env.send({ type: 'startSession', budgetMin: 10 });
   await env.send({ type: 'openVideo', id: 'abcdefghijk', title: 'A', durationSec: 480 });
   env.advance(10 * MIN - 2000);
   await env.send({ type: 'progress', videoId: 'abcdefghijk', seconds: 5, remainingSec: 194 });
   env.advance(3000);
-  // Fortschritt bei Zeitende: wird vor dem Housekeeping verbucht
+  // progress when time runs out: recorded before housekeeping
   await env.send({ type: 'progress', videoId: 'abcdefghijk', seconds: 1, remainingSec: 193 });
   let st = env.state();
   assert.equal(st.phase, 'locked');
@@ -273,9 +273,9 @@ test('Zeit um mitten im Video mit kurzem Rest → Angebot, grace, danach Sperre'
     { videoId: st.lock.graceOffer.videoId, remainingSec: st.lock.graceOffer.remainingSec },
     { videoId: 'abcdefghijk', remainingSec: 193 }
   );
-  assert.ok(st.session, 'Session bleibt für die Verlängerung erhalten');
+  assert.ok(st.session, 'session is kept for the grace period');
 
-  // falsches Video → nein
+  // wrong video → no
   assert.equal((await env.send({ type: 'acceptGrace', videoId: 'xxxxxxxxxxx' })).ok, false);
   const r = await env.send({ type: 'acceptGrace', videoId: 'abcdefghijk' });
   assert.equal(r.ok, true, r.error);
@@ -293,7 +293,7 @@ test('Zeit um mitten im Video mit kurzem Rest → Angebot, grace, danach Sperre'
   assert.equal(st.session, null);
 });
 
-test('Grace-Sicherheitsnetz: Deadline erreicht → Sperre', async () => {
+test('Grace safety net: deadline reached → lock', async () => {
   const env = makeEnv();
   await env.send({ type: 'startSession', budgetMin: 3 });
   await env.send({ type: 'openVideo', id: 'abcdefghijk', title: 'A', durationSec: 100 });
@@ -306,7 +306,7 @@ test('Grace-Sicherheitsnetz: Deadline erreicht → Sperre', async () => {
   assert.equal(env.state().phase, 'locked');
 });
 
-test('Zeit um mitten im Video mit langem Rest → Sperre ohne Angebot', async () => {
+test('Time up mid-video with a lot left → lock without offer', async () => {
   const env = makeEnv();
   await env.send({ type: 'startSession', budgetMin: 10 });
   await env.send({ type: 'openVideo', id: 'abcdefghijk', title: 'A', durationSec: 480 });
@@ -318,18 +318,18 @@ test('Zeit um mitten im Video mit langem Rest → Sperre ohne Angebot', async ()
   assert.equal((await env.send({ type: 'acceptGrace', videoId: 'abcdefghijk' })).ok, false);
 });
 
-test('Angebot nur mit frischem Fortschritt (pausiertes Video zählt als „läuft nicht“)', async () => {
+test('Offer only with fresh progress (a paused video counts as "not playing")', async () => {
   const env = makeEnv();
   await env.send({ type: 'startSession', budgetMin: 10 });
   await env.send({ type: 'openVideo', id: 'abcdefghijk', title: 'A', durationSec: 480 });
   env.advance(9 * MIN);
   await env.send({ type: 'progress', videoId: 'abcdefghijk', seconds: 5, remainingSec: 60 });
-  env.advance(MIN + 1000); // seit 61 s keine Meldung mehr
+  env.advance(MIN + 1000); // no report for 61 s
   await env.fireAlarm('jf-end');
   assert.equal(env.state().lock.graceOffer, null);
 });
 
-test('graceMaxMin = 0 → nie ein Angebot', async () => {
+test('graceMaxMin = 0 → never an offer', async () => {
   const env = makeEnv({ settings: { graceMaxMin: 0 } });
   await env.send({ type: 'startSession', budgetMin: 10 });
   await env.send({ type: 'openVideo', id: 'abcdefghijk', title: 'A', durationSec: 480 });
@@ -338,7 +338,7 @@ test('graceMaxMin = 0 → nie ein Angebot', async () => {
   assert.equal(env.state().lock.graceOffer, null);
 });
 
-test('Hinweis vor Ende: warned wird gesetzt', async () => {
+test('Heads-up before the end: warned is set', async () => {
   const env = makeEnv();
   await env.send({ type: 'startSession', budgetMin: 10 });
   assert.equal(env.state().session.warned, false);
@@ -346,13 +346,13 @@ test('Hinweis vor Ende: warned wird gesetzt', async () => {
   await env.fireAlarm('jf-warn');
   assert.equal(env.state().session.warned, true);
   assert.equal(env.alarms.get('jf-warn'), undefined);
-  // Sehr kurze Session: kein Hinweis
+  // very short session: no heads-up
   const env2 = makeEnv();
   await env2.send({ type: 'startSession', budgetMin: 1 });
   assert.equal(env2.state().session.warned, true);
 });
 
-test('Session beenden (manual)', async () => {
+test('End session (manual)', async () => {
   const env = makeEnv();
   await env.send({ type: 'startSession', budgetMin: 30 });
   env.advance(7 * MIN);
@@ -365,15 +365,15 @@ test('Session beenden (manual)', async () => {
   assert.equal(st.daily.usedSec, 420);
 });
 
-test('Notausgang: Satz prüfen + 30 s Wartezeit im Service Worker', async () => {
+test('Emergency exit: check sentence + 30 s wait in the service worker', async () => {
   const env = makeEnv();
   await env.send({ type: 'startSession', budgetMin: 30 });
   await env.send({ type: 'endSession' });
-  let r = await env.send({ type: 'unlockRequest', phrase: 'Ich will' });
+  let r = await env.send({ type: 'unlockRequest', phrase: 'I really' });
   assert.equal(r.ok, false);
   r = await env.send({ type: 'unlockConfirm' });
   assert.equal(r.ok, false);
-  r = await env.send({ type: 'unlockRequest', phrase: '  ich will JETZT wirklich weiter youtube schauen. ' });
+  r = await env.send({ type: 'unlockRequest', phrase: '  i really want to keep watching YOUTUBE now. ' });
   assert.equal(r.ok, true, r.error);
   assert.equal(r.readyAt, env.clock.now + 30000);
   env.advance(10000);
@@ -385,12 +385,12 @@ test('Notausgang: Satz prüfen + 30 s Wartezeit im Service Worker', async () => 
   assert.equal(r.ok, true, r.error);
   assert.equal(env.state().phase, 'idle');
   assert.equal(env.state().session, null);
-  // In idle gibt es nichts zu entsperren
-  r = await env.send({ type: 'unlockRequest', phrase: 'Ich will jetzt wirklich weiter YouTube schauen' });
+  // in idle there is nothing to unlock
+  r = await env.send({ type: 'unlockRequest', phrase: 'I really want to keep watching YouTube now' });
   assert.equal(r.ok, false);
 });
 
-test('Tageslimit: Summe der Session-Dauern, endsAt beim Start gedeckelt', async () => {
+test('Daily limit: sum of session durations, endsAt capped at start', async () => {
   const env = makeEnv({ settings: { dailyLimitMin: 40 } });
   await env.send({ type: 'startSession', budgetMin: 30 });
   env.advance(25 * MIN);
@@ -418,8 +418,8 @@ test('Tageslimit: Summe der Session-Dauern, endsAt beim Start gedeckelt', async 
   assert.equal(env.state().phase, 'idle');
   assert.equal((await env.send({ type: 'startSession', budgetMin: 10 })).ok, false);
 
-  // Notausgang hebt das Tageslimit nur für heute auf
-  assert.equal((await env.send({ type: 'unlockRequest', phrase: 'Ich will jetzt wirklich weiter YouTube schauen' })).ok, true);
+  // the emergency exit lifts the daily limit for today only
+  assert.equal((await env.send({ type: 'unlockRequest', phrase: 'I really want to keep watching YouTube now' })).ok, true);
   env.advance(30000);
   assert.equal((await env.send({ type: 'unlockConfirm' })).ok, true);
   st = env.state();
@@ -429,11 +429,11 @@ test('Tageslimit: Summe der Session-Dauern, endsAt beim Start gedeckelt', async 
   assert.equal(s.budgetSec, 600);
 });
 
-test('Browser-Neustart nach endsAt → gesperrt, Sperrdauer ab endsAt', async () => {
+test('Browser restart after endsAt → locked, lock counted from endsAt', async () => {
   const env = makeEnv();
   await env.send({ type: 'startSession', budgetMin: 30 });
   const { endsAt, startedAt } = env.state().session;
-  // „Browser zu“: 50 Minuten später erste Nachricht
+  // "browser closed": first message 50 minutes later
   env.advance(50 * MIN);
   const r = await env.send({ type: 'getState' });
   assert.equal(r.state.phase, 'locked');
@@ -443,7 +443,7 @@ test('Browser-Neustart nach endsAt → gesperrt, Sperrdauer ab endsAt', async ()
   assert.equal(r.state.lock.summary.usedSec, 1800);
   assert.equal(r.state.daily.usedSec, (endsAt - startedAt) / 1000);
 
-  // Nach Ablauf auch der Sperre → direkt idle
+  // lock has also expired → straight to idle
   const env2 = makeEnv();
   await env2.send({ type: 'startSession', budgetMin: 30 });
   env2.advance(30 * MIN + 61 * MIN);
@@ -452,7 +452,7 @@ test('Browser-Neustart nach endsAt → gesperrt, Sperrdauer ab endsAt', async ()
   assert.equal(r2.state.daily.usedSec, 1800);
 });
 
-test('Sperre endet per Alarm → idle', async () => {
+test('Lock ends via alarm → idle', async () => {
   const env = makeEnv({ settings: { lockMin: 1 } });
   await env.send({ type: 'startSession', budgetMin: 5 });
   await env.send({ type: 'endSession' });
@@ -464,7 +464,7 @@ test('Sperre endet per Alarm → idle', async () => {
   assert.equal(env.alarms.get('jf-refresh'), undefined);
 });
 
-test('Alter v1-Zustand (Warteschlange) wird verworfen', async () => {
+test('Old v1 state (queue) is discarded', async () => {
   const env = makeEnv({ state: { phase: 'selecting', session: { queue: [] } } });
   const r = await env.send({ type: 'getState' });
   assert.equal(r.state.phase, 'idle');
@@ -472,7 +472,7 @@ test('Alter v1-Zustand (Warteschlange) wird verworfen', async () => {
   assert.equal(unknown, undefined);
 });
 
-/* ---------- Ausführen ---------- */
+/* ---------- Run ---------- */
 
 (async () => {
   let failed = 0;
@@ -485,6 +485,6 @@ test('Alter v1-Zustand (Warteschlange) wird verworfen', async () => {
       console.log(`  FAIL ${t.name}\n       ${(e && e.stack) || e}`);
     }
   }
-  console.log(failed ? `\n${failed} von ${tests.length} Tests fehlgeschlagen` : `\nAlle ${tests.length} Tests bestanden`);
+  console.log(failed ? `\n${failed} of ${tests.length} tests failed` : `\nAll ${tests.length} tests passed`);
   process.exit(failed ? 1 : 0);
 })();

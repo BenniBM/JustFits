@@ -1,17 +1,17 @@
 /*
- * Service Worker = einzige Stelle, die den Zustand verändert.
- * Content Scripts / Popup schicken Nachrichten, alle Änderungen laufen nacheinander
- * (Promise-Kette) und werden in chrome.storage.local gespeichert. Die UIs rendern
- * aus storage.onChanged. Dadurch übersteht alles Tab-Reloads und Browser-Neustarts.
+ * The service worker is the only place that changes state.
+ * Content scripts and the popup send messages; all changes run one after another
+ * (promise chain) and are saved to chrome.storage.local. The UIs render from
+ * storage.onChanged, so everything survives tab reloads and browser restarts.
  *
- * Kernmodell (v2): Die Session ist eine Deadline. endsAt = Start + Budget, gerechnet in
- * echter Uhrzeit. Nichts wird aufaddiert; abgespielte Zeit dient nur der Zusammenfassung.
+ * Core model (v2): a session is a deadline. endsAt = start + budget, measured in
+ * wall-clock time. Nothing is added up; played time is only used for the summary.
  */
 importScripts('../shared/config.js');
 
 const P = JF.PHASE;
 
-/* ---------- Laden / Speichern (serialisiert) ---------- */
+/* ---------- Load / save (serialized) ---------- */
 
 async function load() {
   const { state, settings } = await chrome.storage.local.get(['state', 'settings']);
@@ -25,9 +25,9 @@ async function load() {
 let chain = Promise.resolve();
 
 /**
- * Führt fn(state, settings) exklusiv aus, speichert Änderungen, aktualisiert Badge/Alarme.
- * Housekeeping läuft normalerweise vorher; mit { early: true } erst nach fn
- * (für Fortschrittsmeldungen, die das Housekeeping selbst beeinflussen sollen).
+ * Runs fn(state, settings) exclusively, saves changes, updates badge/alarms.
+ * Housekeeping normally runs first; with { early: true } only after fn
+ * (for progress reports that should feed into the housekeeping itself).
  */
 function mutate(fn, opts = {}) {
   const run = chain.then(async () => {
@@ -45,7 +45,7 @@ function mutate(fn, opts = {}) {
   return run;
 }
 
-/* ---------- Zustandsübergänge ---------- */
+/* ---------- State transitions ---------- */
 
 function resetToIdle(st) {
   st.phase = P.IDLE;
@@ -56,11 +56,11 @@ function resetToIdle(st) {
 
 function requireSession(st, ...phases) {
   if (!phases.includes(st.phase) || !st.session) {
-    throw new Error('Das geht in dieser Phase gerade nicht.');
+    throw new Error('That’s not possible right now.');
   }
 }
 
-/** Zeitabhängige Aufräumarbeiten, laufen bei jeder Nachricht und jedem Alarm. */
+/** Time-based cleanup; runs on every message and every alarm. */
 function housekeeping(st, set) {
   const now = Date.now();
   const today = JF.todayKey();
@@ -76,23 +76,23 @@ function housekeeping(st, set) {
     if (st.session.endsAt - now <= set.warnMin * 60000) st.session.warned = true;
   }
 
-  // Nach finalize() prüfen: endsAt kann längst vorbei sein (Browser war zu), dann ist
-  // die Sperre ab endsAt gerechnet womöglich auch schon abgelaufen.
+  // Check after finalize(): endsAt may be long past (browser was closed), in which case
+  // the lock, counted from endsAt, may already have expired too.
   if (st.phase === P.LOCKED && (!st.lock || now >= st.lock.until)) resetToIdle(st);
 }
 
 /**
- * Session beenden → Abschluss + Sperre.
- * reason: 'time' (endsAt erreicht, Video zu Ende ohne Restzeit, Verlängerung vorbei) | 'manual'
- * Ist die Session durch das Tageslimit gedeckelt worden, wird aus 'time' → 'daily'.
+ * End the session → wrap-up + lock.
+ * reason: 'time' (endsAt reached, video ended with no time left, grace period over) | 'manual'
+ * If the session was capped by the daily limit, 'time' becomes 'daily'.
  */
 function finalize(st, set, reason) {
   const s = st.session;
   const now = Date.now();
   const wasPhase = st.phase;
 
-  // Ende der Session in echter Uhrzeit. Bei Zeitablauf zählt endsAt (bzw. die Deadline der
-  // Verlängerung), nicht „jetzt“ – wichtig, wenn der Browser zwischendurch zu war.
+  // Session end in wall-clock time. When time runs out, endsAt (or the grace deadline)
+  // counts, not "now" – this matters if the browser was closed in between.
   let end = now;
   if (s && reason === 'time') {
     if (wasPhase === P.GRACE && s.grace) end = Math.min(now, s.grace.deadline);
@@ -111,7 +111,7 @@ function finalize(st, set, reason) {
         .filter((i) => i.watchedSec >= 3)
     : [];
 
-  // „Dieses Video noch zu Ende schauen“ – nur bei Zeitende mitten in einem laufenden Video mit kurzem Rest.
+  // "Finish this video" – only when time runs out mid-video and little of it is left.
   let graceOffer = null;
   if (reason === 'time' && wasPhase === P.ACTIVE && s && s.lastVideo && set.graceMaxMin > 0) {
     const lv = s.lastVideo;
@@ -139,11 +139,11 @@ function finalize(st, set, reason) {
     s.currentVideo = null;
     s.grace = null;
   }
-  // Die Session bleibt nur für eine mögliche Verlängerung erhalten.
+  // The session is only kept for a possible grace period.
   if (!graceOffer) st.session = null;
 }
 
-/* ---------- Nachrichten ---------- */
+/* ---------- Messages ---------- */
 
 const VIDEO_ID_RE = /^[\w-]{6,20}$/;
 
@@ -151,14 +151,14 @@ const handlers = {
   getState() {},
 
   startSession(st, set, msg) {
-    if (st.phase !== P.IDLE) throw new Error('Es läuft bereits eine Session.');
+    if (st.phase !== P.IDLE) throw new Error('A session is already running.');
     let budgetSec = Math.round(Number(msg.budgetMin) * 60);
-    if (!Number.isFinite(budgetSec) || budgetSec < 60) throw new Error('Bitte mindestens 1 Minute wählen.');
+    if (!Number.isFinite(budgetSec) || budgetSec < 60) throw new Error('Please choose at least 1 minute.');
     budgetSec = Math.min(budgetSec, 12 * 3600);
     let dailyCapped = false;
     const daily = JF.dailyRemaining(st, set);
     if (daily != null) {
-      if (daily < 60) throw new Error('Dein Tageslimit ist erreicht.');
+      if (daily < 60) throw new Error('You’ve reached your daily limit.');
       if (daily < budgetSec) {
         budgetSec = daily;
         dailyCapped = true;
@@ -172,7 +172,7 @@ const handlers = {
       budgetSec,
       dailyCapped,
       plan: String(msg.plan || '').trim().slice(0, 140),
-      // Kein Hinweis, wenn die Session ohnehin kürzer ist als die Vorwarnzeit.
+      // No heads-up if the session is shorter than the warning time anyway.
       warned: !(set.warnMin > 0) || budgetSec <= set.warnMin * 60,
       lastBrowseUrl: JF.browseUrl(msg.url || '/') || '/',
       currentVideo: null,
@@ -185,17 +185,17 @@ const handlers = {
     return { endsAt: st.session.endsAt, budgetSec };
   },
 
-  /** Watch-Seite geöffnet: passt das Video (mit Puffer) noch in die Restzeit? */
+  /** Watch page opened: does the video (with buffer) still fit into the remaining time? */
   openVideo(st, set, msg) {
     const id = String(msg.id || '');
-    if (!VIDEO_ID_RE.test(id)) throw new Error('Unbekanntes Video.');
+    if (!VIDEO_ID_RE.test(id)) throw new Error('Unknown video.');
     if (st.phase === P.GRACE) {
       return { allowed: !!(st.session.grace && st.session.grace.videoId === id) };
     }
     requireSession(st, P.ACTIVE);
     const s = st.session;
     const remainingSec = JF.remainingSec(s);
-    // Einmal freigegeben bleibt freigegeben (z. B. nach Neuladen), bis das Video endet.
+    // Once allowed, a video stays allowed (e.g. after a reload) until it ends.
     if (s.currentVideo && s.currentVideo.id === id) return { allowed: true, remainingSec };
 
     const durationSec = Number(msg.durationSec);
@@ -203,13 +203,13 @@ const handlers = {
     const neededSec = JF.neededSec(durationSec, set);
     if (neededSec > remainingSec) return { allowed: false, remainingSec, neededSec };
 
-    const title = String(msg.title || 'Ohne Titel').slice(0, 200);
+    const title = String(msg.title || 'Untitled').slice(0, 200);
     s.currentVideo = { id, title, durationSec, openedAt: Date.now() };
     if (!s.watched[id]) s.watched[id] = { title, durationSec, watchedSec: 0 };
     return { allowed: true, remainingSec, neededSec };
   },
 
-  /** Letzte Auswahlseite merken (Startseite, Abos, Suche, Kanal …). */
+  /** Remember the last browse page (home, subscriptions, search, channel …). */
   setBrowseUrl(st, set, msg) {
     if (st.phase !== P.ACTIVE || !st.session) return;
     const url = JF.browseUrl(msg.url);
@@ -217,9 +217,9 @@ const handlers = {
   },
 
   /**
-   * Abspielfortschritt (bereits durch playbackRate geteilt). Nur für die Zusammenfassung und
-   * das Verlängerungsangebot – zählt nicht gegen die Restzeit. Läuft vor dem Housekeeping
-   * (siehe mutate), damit bei Zeitende die frischeste Restlänge des Videos vorliegt.
+   * Playback progress (already divided by playbackRate). Only used for the summary and the
+   * grace offer – it doesn't count against the remaining time. Runs before housekeeping
+   * (see mutate) so the freshest remaining video length is known when time runs out.
    */
   progress(st, set, msg) {
     if ((st.phase !== P.ACTIVE && st.phase !== P.GRACE) || !st.session) return { counted: false };
@@ -232,7 +232,7 @@ const handlers = {
     return { counted: true };
   },
 
-  /** Video zu Ende → zurück zur letzten Auswahlseite oder Abschluss. */
+  /** Video ended → back to the last browse page, or wrap-up. */
   videoEnded(st, set, msg) {
     const vid = String(msg.videoId || '');
     if (st.phase === P.GRACE) {
@@ -243,7 +243,7 @@ const handlers = {
     const s = st.session;
     if (s.currentVideo && s.currentVideo.id === vid) s.currentVideo = null;
     if (s.lastVideo && s.lastVideo.id === vid) s.lastVideo = null;
-    // Realistisch passt nichts mehr → direkt zum Abschluss.
+    // Realistically nothing fits anymore → straight to the wrap-up.
     if (JF.remainingSec(s) < (Number(set.bufferMinSec) || 0) + 60) {
       finalize(st, set, 'time');
       return {};
@@ -258,39 +258,39 @@ const handlers = {
   acceptGrace(st, set, msg) {
     const offer = st.lock && st.lock.graceOffer;
     if (st.phase !== P.LOCKED || !st.session || !offer || offer.videoId !== msg.videoId || Date.now() > offer.expires) {
-      throw new Error('Das ist leider nicht mehr möglich.');
+      throw new Error('Sorry, that’s no longer possible.');
     }
     const now = Date.now();
     st.session.grace = {
       videoId: offer.videoId,
       startedAt: now,
-      // Puffer für langsamere Wiedergabe / kurze Pausen
+      // buffer for slower playback / short pauses
       deadline: now + (offer.remainingSec * 1.5 + 120) * 1000,
     };
-    st.session.dailyCountedUntil = now; // Bedenkzeit vor dem Klick zählt nicht
+    st.session.dailyCountedUntil = now; // time spent deciding before the click doesn't count
     st.lock = null;
     st.phase = P.GRACE;
   },
 
-  /** Notausgang Schritt 1: Satz prüfen, Wartezeit starten. */
+  /** Emergency exit step 1: check the sentence, start the wait. */
   unlockRequest(st, set, msg) {
     if (JF.normalizePhrase(msg.phrase) !== JF.normalizePhrase(JF.UNLOCK_PHRASE)) {
-      throw new Error('Der Satz stimmt noch nicht ganz.');
+      throw new Error('The sentence doesn’t quite match yet.');
     }
     const daily = JF.dailyRemaining(st, set);
     const dailyBlocked = st.phase === P.IDLE && daily != null && daily < 60;
-    if (st.phase !== P.LOCKED && !dailyBlocked) throw new Error('Es gibt gerade nichts zu entsperren.');
+    if (st.phase !== P.LOCKED && !dailyBlocked) throw new Error('There’s nothing to unlock right now.');
     st.unlockRequestedAt = Date.now();
     return { readyAt: st.unlockRequestedAt + JF.UNLOCK_WAIT_SEC * 1000 };
   },
 
-  /** Notausgang Schritt 2: nach der Wartezeit entsperren → Startbildschirm (neue Absicht). */
+  /** Emergency exit step 2: unlock after the wait → start screen (set a new intention). */
   unlockConfirm(st, set) {
     const t = st.unlockRequestedAt;
-    if (!t || Date.now() < t + JF.UNLOCK_WAIT_SEC * 1000 - 500) throw new Error('Noch einen Moment warten.');
+    if (!t || Date.now() < t + JF.UNLOCK_WAIT_SEC * 1000 - 500) throw new Error('Please wait a moment longer.');
     st.unlockRequestedAt = null;
     if (st.phase === P.LOCKED) resetToIdle(st);
-    // Tageslimit erreicht → nur für heute aufheben (sonst stünde gleich der nächste Sperrbildschirm da).
+    // Daily limit reached → lift it for today only (otherwise the next lock screen would appear right away).
     const daily = JF.dailyRemaining(st, set);
     if (st.phase === P.IDLE && daily != null && daily < 60) st.dailyOverride = JF.todayKey();
   },
@@ -304,33 +304,33 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   mutate((st, set) => handler(st, set, msg, sender), { early: EARLY.has(msg.type) })
     .then(({ result, state, settings }) => sendResponse({ ok: true, ...(result || {}), state, settings }))
     .catch((e) => sendResponse({ ok: false, error: (e && e.message) || String(e) }));
-  return true; // asynchrone Antwort
+  return true; // async response
 });
 
-/* ---------- Badge & Alarme ---------- */
+/* ---------- Badge & alarms ---------- */
 
 const COLORS = { neutral: '#5f6b73', calm: '#2f6f6a', warn: '#a8741a', lock: '#6b7280' };
 
 async function updateBadge(st, set) {
   let text = '';
   let color = COLORS.neutral;
-  let title = 'JustFits – keine Session';
+  let title = 'JustFits – no session';
   const s = st.session;
 
   if (st.phase === P.ACTIVE && s) {
     const rem = JF.remainingSec(s);
     text = `${Math.max(1, Math.ceil(rem / 60))}m`;
     color = set.warnMin > 0 && rem <= set.warnMin * 60 ? COLORS.warn : COLORS.calm;
-    title = `JustFits – noch ${JF.formatMin(rem)}, bis ${JF.formatTimeOfDay(s.endsAt)} Uhr`;
+    title = `JustFits – ${JF.formatMin(rem)} left, until ${JF.formatTimeOfDay(s.endsAt)}`;
   } else if (st.phase === P.GRACE) {
     text = '+';
     color = COLORS.warn;
-    title = 'JustFits – letztes Video läuft zu Ende';
+    title = 'JustFits – last video is finishing';
   } else if (st.phase === P.LOCKED && st.lock) {
     const m = Math.max(0, Math.ceil((st.lock.until - Date.now()) / 60000));
     text = `${m}m`;
     color = COLORS.lock;
-    title = `JustFits – Pause bis ${JF.formatTimeOfDay(st.lock.until)} Uhr`;
+    title = `JustFits – break until ${JF.formatTimeOfDay(st.lock.until)}`;
   }
 
   await chrome.action.setBadgeText({ text });
@@ -349,13 +349,13 @@ async function syncSideEffects(st, set) {
   try {
     await updateBadge(st, set);
   } catch (_) {
-    /* Badge ist nicht kritisch */
+    /* the badge isn't critical */
   }
   try {
     const s = st.session;
     const now = Date.now();
 
-    // Minütlicher Refresh für Badge und Housekeeping, solange etwas läuft.
+    // Refresh badge and housekeeping every minute while something is running.
     if (st.phase !== P.IDLE) {
       if (!(await chrome.alarms.get('jf-refresh'))) chrome.alarms.create('jf-refresh', { periodInMinutes: 1 });
     } else {
@@ -372,11 +372,11 @@ async function syncSideEffects(st, set) {
 
     await setAlarm('jf-lock-end', st.phase === P.LOCKED && st.lock ? st.lock.until + 250 : null);
   } catch (_) {
-    /* Alarme werden beim nächsten Durchlauf erneut gesetzt */
+    /* alarms are set again on the next run */
   }
 }
 
-/* ---------- Lebenszyklus ---------- */
+/* ---------- Lifecycle ---------- */
 
 chrome.runtime.onInstalled.addListener(async () => {
   const { settings } = await chrome.storage.local.get('settings');
@@ -386,5 +386,5 @@ chrome.runtime.onInstalled.addListener(async () => {
 chrome.runtime.onStartup.addListener(() => mutate());
 chrome.alarms.onAlarm.addListener(() => mutate());
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && changes.settings) mutate(); // Badge/Alarme neu berechnen
+  if (area === 'local' && changes.settings) mutate(); // recompute badge/alarms
 });

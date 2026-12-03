@@ -1,29 +1,29 @@
 /*
- * Vollbild- und Karten-Screens. Jeder Screen hat einen Schlüssel – solange er gleich
- * bleibt, wird nicht neu gebaut (Eingaben bleiben erhalten), nur _update() läuft (Countdowns).
+ * Full-screen and card screens. Each screen has a key: as long as it stays the same,
+ * nothing is rebuilt (inputs are kept), only _update() runs (countdowns).
  */
 (function (g) {
   'use strict';
   const JF = g.JF;
   const h = JF.h;
 
-  /* ---------- Notausgang (Sperre & Tageslimit) ---------- */
+  /* ---------- Emergency exit (lock & daily limit) ---------- */
 
   function emergencyExit(confirmLabel) {
     const input = h('input', {
       type: 'text',
       autocomplete: 'off',
       spellcheck: 'false',
-      placeholder: 'Satz hier abtippen',
-      'aria-label': 'Satz zum Entsperren',
+      placeholder: 'Type the sentence here',
+      'aria-label': 'Sentence to unlock',
     });
     const status = h('p', { class: 'note' });
-    const btn = h('button', { class: 'btn secondary', disabled: true }, 'Weiter');
+    const btn = h('button', { class: 'btn secondary', disabled: true }, 'Continue');
     const box = h(
       'div',
       { class: 'exit', hidden: true },
-      h('p', { class: 'note', style: 'margin-top:0' }, 'Tippe diesen Satz ab:'),
-      h('p', { class: 'phrase' }, `„${JF.UNLOCK_PHRASE}“`),
+      h('p', { class: 'note', style: 'margin-top:0' }, 'Type this sentence:'),
+      h('p', { class: 'phrase' }, `“${JF.UNLOCK_PHRASE}”`),
       input,
       status,
       btn
@@ -37,10 +37,10 @@
           if (!box.hidden) input.focus();
         },
       },
-      'Notausgang'
+      'Emergency exit'
     );
 
-    // Abtippen, nicht einfügen.
+    // Type it, don't paste it.
     for (const type of ['paste', 'drop']) input.addEventListener(type, (e) => e.preventDefault());
 
     let stage = 'type';
@@ -67,12 +67,12 @@
           if (!btn.isConnected) return clearInterval(timer);
           const left = Math.ceil((r.readyAt - Date.now()) / 1000);
           if (left > 0) {
-            status.textContent = `Kurz durchatmen. Noch ${left} Sekunden.`;
-            btn.textContent = `Warten … ${left}`;
+            status.textContent = `Take a breath. ${left} seconds left.`;
+            btn.textContent = `Waiting … ${left}`;
           } else {
             clearInterval(timer);
             stage = 'confirm';
-            status.textContent = 'Wenn du es immer noch willst:';
+            status.textContent = 'If you still want to:';
             btn.textContent = confirmLabel;
             btn.disabled = false;
           }
@@ -90,7 +90,7 @@
     return h('div', { class: 'exit-wrap' }, toggle, box);
   }
 
-  /* ---------- Startbildschirm ---------- */
+  /* ---------- Start screen ---------- */
 
   function startScreen(ctx) {
     const { settings, state } = ctx;
@@ -102,8 +102,8 @@
       class: 'custom',
       min: 1,
       max: 720,
-      placeholder: 'Eigene',
-      'aria-label': 'Eigene Minuten',
+      placeholder: 'Custom',
+      'aria-label': 'Custom minutes',
     });
     if (!JF.BUDGET_CHOICES.includes(selected)) custom.value = String(selected);
 
@@ -118,7 +118,7 @@
             sync();
           },
         },
-        `${m} Min.`
+        `${m} min`
       )
     );
     const sync = () =>
@@ -130,7 +130,7 @@
     });
     sync();
 
-    const plan = h('input', { type: 'text', maxlength: 140, placeholder: 'z. B. Zur Hochschule fahren' });
+    const plan = h('input', { type: 'text', maxlength: 140, placeholder: 'e.g. Touch grass' });
     const err = h('p', { class: 'error' });
     const start = async () => {
       startBtn.disabled = true;
@@ -140,7 +140,7 @@
         startBtn.disabled = false;
       }
     };
-    const startBtn = h('button', { class: 'btn primary', onclick: start }, 'Session starten');
+    const startBtn = h('button', { class: 'btn primary', onclick: start }, 'Start session');
     for (const inp of [custom, plan]) JF.onEnter(inp, start);
 
     return h(
@@ -149,34 +149,34 @@
       h(
         'div',
         { class: 'wrap' },
-        h('p', { class: 'eyebrow' }, 'YouTube mit Absicht'),
-        h('h1', {}, 'Wie viel Zeit nimmst du dir?'),
+        h('p', { class: 'eyebrow' }, 'YouTube on purpose'),
+        h('h1', {}, 'How much time are you giving yourself?'),
         h(
           'p',
           { class: 'lead' },
-          'Ab dem Start läuft die Uhr. Du siehst nur noch Videos, die in deine Restzeit passen – je länger du suchst, desto weniger werden es.'
+          'The clock starts when you do. You will only see videos that fit into the time you have left. The longer you browse, the fewer there are.'
         ),
         h(
           'div',
           { class: 'section' },
-          h('span', { class: 'label' }, 'Zeitbudget'),
+          h('span', { class: 'label' }, 'Time budget'),
           h('div', { class: 'row' }, chips, custom),
-          dailyRem != null && h('p', { class: 'note' }, `Heute noch ${JF.formatMin(dailyRem)} übrig.`)
+          dailyRem != null && h('p', { class: 'note' }, `${JF.formatMin(dailyRem)} left today.`)
         ),
         h(
           'div',
           { class: 'section' },
-          h('span', { class: 'label' }, 'Was hast du danach vor? ', h('span', { class: 'opt' }, '(optional)')),
+          h('span', { class: 'label' }, 'What’s next after this? ', h('span', { class: 'opt' }, '(optional)')),
           plan
         ),
         err,
         startBtn,
-        h('p', { class: 'note' }, `Nach der Session macht YouTube ${JF.formatMin(settings.lockMin * 60)} Pause.`)
+        h('p', { class: 'note' }, `After the session, YouTube takes a ${JF.formatMin(settings.lockMin * 60)} break.`)
       )
     );
   }
 
-  /* ---------- Tageslimit erreicht ---------- */
+  /* ---------- Daily limit reached ---------- */
 
   function dailyScreen(ctx) {
     return h(
@@ -185,23 +185,23 @@
       h(
         'div',
         { class: 'wrap' },
-        h('h1', {}, 'Für heute ist Schluss.'),
+        h('h1', {}, 'That’s it for today.'),
         h(
           'p',
           { class: 'lead' },
-          `Dein Tageslimit von ${JF.formatMin(ctx.settings.dailyLimitMin * 60)} ist erreicht. Morgen geht es wieder.`
+          `You’ve reached your daily limit of ${JF.formatMin(ctx.settings.dailyLimitMin * 60)}. See you tomorrow.`
         ),
-        emergencyExit('Für heute freigeben')
+        emergencyExit('Unlock for today')
       )
     );
   }
 
-  /* ---------- Abschluss + Sperre ---------- */
+  /* ---------- Wrap-up + lock ---------- */
 
   const REASON = {
-    time: 'Deine Zeit ist um.',
-    manual: 'Du hast die Session beendet.',
-    daily: 'Für heute ist Schluss.',
+    time: 'Your time is up.',
+    manual: 'You ended the session.',
+    daily: 'That’s it for today.',
   };
 
   function graceAvailable(ctx) {
@@ -229,20 +229,20 @@
             }
           },
         },
-        `Dieses Video noch zu Ende schauen (noch ${JF.formatClock(o.remainingSec)})`
+        `Finish this video (${JF.formatClock(o.remainingSec)} left)`
       );
       graceBox = h('div', { class: 'grace' }, btn);
     }
 
     const list = sum.items.length
       ? h(
-          'ul',
-          { class: 'watched' },
-          sum.items.map((i) =>
-            h('li', {}, h('span', { class: 't', title: i.title }, i.title), h('span', { class: 'd' }, JF.formatClock(i.watchedSec)))
-          )
+        'ul',
+        { class: 'watched' },
+        sum.items.map((i) =>
+          h('li', {}, h('span', { class: 't', title: i.title }, i.title), h('span', { class: 'd' }, JF.formatClock(i.watchedSec)))
         )
-      : h('p', { class: 'note', style: 'margin:0 0 28px' }, 'Diesmal kein Video geschaut.');
+      )
+      : h('p', { class: 'note', style: 'margin:0 0 28px' }, 'No videos watched this time.');
 
     const el = h(
       'div',
@@ -250,14 +250,14 @@
       h(
         'div',
         { class: 'wrap' },
-        h('h1', {}, 'Fertig für jetzt.'),
+        h('h1', {}, 'Done for now.'),
         h('p', { class: 'lead' }, REASON[lock.reason] || ''),
         graceBox,
-        sum.plan && h('div', { class: 'next' }, h('span', { class: 'k' }, 'Als Nächstes'), h('span', { class: 'v' }, sum.plan)),
-        h('p', { class: 'stat' }, `Geschaut: ${JF.formatMin(sum.usedSec)} von ${JF.formatMin(sum.budgetSec)}`),
+        sum.plan && h('div', { class: 'next' }, h('span', { class: 'k' }, 'Up next'), h('span', { class: 'v' }, sum.plan)),
+        h('p', { class: 'stat' }, `Watched: ${JF.formatMin(sum.usedSec)} of ${JF.formatMin(sum.budgetSec)}`),
         list,
-        h('p', { class: 'pause' }, `YouTube macht Pause bis ${JF.formatTimeOfDay(lock.until)} Uhr · noch `, countdown),
-        emergencyExit('YouTube entsperren')
+        h('p', { class: 'pause' }, `YouTube is on a break until ${JF.formatTimeOfDay(lock.until)} · `, countdown),
+        emergencyExit('Unlock YouTube')
       )
     );
 
@@ -268,13 +268,13 @@
       if (graceBox && Date.now() > lock.graceOffer.expires) graceBox.hidden = true;
       if (left <= 0 && !asked) {
         asked = true;
-        JF.send('getState'); // Service Worker hebt die Sperre auf
+        JF.send('getState'); // the service worker lifts the lock
       }
     };
     return el;
   }
 
-  /* ---------- Watch-Seite: Video passt nicht (mehr) ---------- */
+  /* ---------- Watch page: video doesn't fit (anymore) ---------- */
 
   function backToSelection(ctx) {
     const s = ctx.state.session;
@@ -287,14 +287,14 @@
     const leadEl = h('p', { class: 'lead' });
     const updateLead = () => {
       leadEl.textContent = live
-        ? 'Livestreams haben kein Ende und passen deshalb nicht in eine Session.'
-        : `Passt nicht mehr in deine Restzeit (noch ${JF.formatMin(JF.remainingSec(ctx.state.session))}).`;
+        ? 'Live streams have no end, so they don’t fit into a session.'
+        : `Doesn’t fit into your remaining time (${JF.formatMin(JF.remainingSec(ctx.state.session))} left).`;
     };
     const rate = settings.planningRate;
     const meta = info.durationSec
-      ? `Länge ${JF.formatClock(info.durationSec)}` +
-        (rate !== 1 ? ` · ≈ ${JF.formatClock(JF.effective(info.durationSec, rate))} bei ${JF.rateLabel(rate)}` : '') +
-        ` · mit Puffer ${JF.formatClock(JF.neededSec(info.durationSec, settings))}`
+      ? `Length ${JF.formatClock(info.durationSec)}` +
+      (rate !== 1 ? ` · ≈ ${JF.formatClock(JF.effective(info.durationSec, rate))} at ${JF.rateLabel(rate)}` : '') +
+      ` · with buffer ${JF.formatClock(JF.neededSec(info.durationSec, settings))}`
       : '';
 
     const el = h(
@@ -303,15 +303,15 @@
       h(
         'div',
         { class: 'card' },
-        h('p', { class: 'eyebrow' }, 'Deine Session läuft'),
-        h('h2', {}, info.title || 'Dieses Video'),
+        h('p', { class: 'eyebrow' }, 'Your session is running'),
+        h('h2', {}, info.title || 'This video'),
         leadEl,
         meta && h('p', { class: 'note', style: 'margin:-8px 0 20px' }, meta),
         h(
           'div',
           { class: 'actions' },
-          h('button', { class: 'btn primary', onclick: () => backToSelection(ctx) }, 'Zurück zur Auswahl'),
-          h('button', { class: 'btn link', onclick: () => JF.send('endSession') }, 'Session beenden')
+          h('button', { class: 'btn primary', onclick: () => backToSelection(ctx) }, 'Back to browsing'),
+          h('button', { class: 'btn link', onclick: () => JF.send('endSession') }, 'End session')
         )
       )
     );
@@ -319,7 +319,7 @@
     return el;
   }
 
-  /* ---------- Verlängerung läuft, aber man ist woanders ---------- */
+  /* ---------- Grace period running, but the user is elsewhere ---------- */
 
   function graceScreen(ctx) {
     const g = ctx.state.session.grace;
@@ -329,20 +329,20 @@
       h(
         'div',
         { class: 'card' },
-        h('p', { class: 'eyebrow' }, 'Letztes Video'),
-        h('h2', {}, 'Deine Zeit ist um.'),
-        h('p', { class: 'lead' }, 'Nur dein letztes Video darf noch zu Ende laufen.'),
+        h('p', { class: 'eyebrow' }, 'Last video'),
+        h('h2', {}, 'Your time is up.'),
+        h('p', { class: 'lead' }, 'Only your last video may still play to the end.'),
         h(
           'div',
           { class: 'actions' },
-          g && h('button', { class: 'btn primary', onclick: () => location.assign(JF.watchUrl(g.videoId)) }, 'Zurück zum Video'),
-          h('button', { class: 'btn link', onclick: () => JF.send('endSession') }, 'Jetzt beenden')
+          g && h('button', { class: 'btn primary', onclick: () => location.assign(JF.watchUrl(g.videoId)) }, 'Back to the video'),
+          h('button', { class: 'btn link', onclick: () => JF.send('endSession') }, 'End now')
         )
       )
     );
   }
 
-  /* ---------- Montage ---------- */
+  /* ---------- Mounting ---------- */
 
   let mounted = { key: null, el: null };
 

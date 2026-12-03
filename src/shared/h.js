@@ -1,6 +1,6 @@
 /*
- * Mini-DOM-Builder: h('button', { class: 'btn', onclick: fn }, 'Text', child, …)
- * Setzt Text nur über Textknoten – YouTube-Titel landen nie als HTML im DOM.
+ * Mini DOM builder: h('button', { class: 'btn', onclick: fn }, 'Text', child, …)
+ * Sets text only via text nodes, so YouTube titles never end up in the DOM as HTML.
  */
 (function (g) {
   'use strict';

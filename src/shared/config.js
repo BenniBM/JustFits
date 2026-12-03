@@ -1,37 +1,37 @@
 /*
- * Gemeinsame Konstanten und Helfer.
- * Wird geladen von: Service Worker (importScripts), Content Script, Popup, Options.
- * Klassisches Script (keine Module), alles hängt an globalThis.JF.
+ * Shared constants and helpers.
+ * Loaded by: service worker (importScripts), content script, popup, options.
+ * Classic script (no modules), everything hangs off globalThis.JF.
  */
 (function (g) {
   'use strict';
   const JF = (g.JF = g.JF || {});
 
   JF.DEFAULT_SETTINGS = Object.freeze({
-    defaultBudgetMin: 30, // Vorauswahl auf dem Startbildschirm
-    lockMin: 60, // Pause nach der Session
-    warnMin: 2, // sanfter Hinweis vor Budgetende (0 = aus)
-    graceMaxMin: 5, // „Video noch zu Ende schauen“ nur, wenn weniger als X Min. übrig
-    dailyLimitMin: 0, // Tageslimit über alle Sessions (0 = aus)
-    popupStart: true, // Sessions auch über das Popup starten
-    planningRate: 1, // übliche Wiedergabegeschwindigkeit für den Filter
-    bufferPct: 15, // Puffer pro Video in Prozent der (effektiven) Länge
-    bufferMinSec: 60, // Mindestpuffer pro Video in Sekunden
+    defaultBudgetMin: 30, // preselected on the start screen
+    lockMin: 60, // break after the session
+    warnMin: 2, // gentle heads-up before the budget ends (0 = off)
+    graceMaxMin: 5, // "Finish this video" only if less than X min are left
+    dailyLimitMin: 0, // daily limit across all sessions (0 = off)
+    popupStart: true, // allow starting sessions from the popup
+    planningRate: 1, // usual playback speed, used by the filter
+    bufferPct: 15, // buffer per video as a percentage of its (effective) length
+    bufferMinSec: 60, // minimum buffer per video in seconds
   });
 
   JF.BUDGET_CHOICES = [15, 30, 45, 60];
   JF.RATE_CHOICES = [1, 1.25, 1.5, 1.75, 2];
-  JF.UNLOCK_PHRASE = 'Ich will jetzt wirklich weiter YouTube schauen';
+  JF.UNLOCK_PHRASE = 'I really want to keep watching YouTube now';
   JF.UNLOCK_WAIT_SEC = 30;
-  JF.GRACE_OFFER_MS = 10 * 60 * 1000; // so lange gilt das Angebot „zu Ende schauen“
-  JF.SOON_GONE_SEC = 60; // Kacheln, die in weniger als X s herausfallen, werden ausgegraut
-  JF.LAST_VIDEO_FRESH_MS = 20000; // so alt darf die letzte Fortschrittsmeldung bei Zeitende sein
+  JF.GRACE_OFFER_MS = 10 * 60 * 1000; // how long the "finish this video" offer stays valid
+  JF.SOON_GONE_SEC = 60; // tiles that drop out in less than X s are greyed out
+  JF.LAST_VIDEO_FRESH_MS = 20000; // max age of the last progress report when time runs out
 
   JF.PHASE = Object.freeze({
-    IDLE: 'idle', // keine Session → Startbildschirm
-    ACTIVE: 'active', // Session läuft bis endsAt (echte Uhrzeit)
-    GRACE: 'grace', // Zeit um, das letzte Video darf zu Ende laufen
-    LOCKED: 'locked', // Abschluss + Sperre
+    IDLE: 'idle', // no session → start screen
+    ACTIVE: 'active', // session runs until endsAt (wall-clock time)
+    GRACE: 'grace', // time is up, the last video may finish
+    LOCKED: 'locked', // wrap-up + lock
   });
 
   JF.todayKey = (d = new Date()) =>
@@ -48,7 +48,7 @@
 
   JF.withDefaults = (s) => ({ ...JF.DEFAULT_SETTINGS, ...(s || {}) });
 
-  /** "12:03" / "1:02:03" → Sekunden, sonst null. */
+  /** "12:03" / "1:02:03" → seconds, otherwise null. */
   const DUR_RE = /^(?:(\d{1,3}):)?(\d{1,2}):(\d{2})$/;
   JF.parseDuration = (text) => {
     if (text == null) return null;
@@ -63,7 +63,7 @@
     return total > 0 ? total : null;
   };
 
-  /** ISO-8601-Dauer "PT1H2M3S" → Sekunden. */
+  /** ISO 8601 duration "PT1H2M3S" → seconds. */
   JF.parseIsoDuration = (text) => {
     const m = /^P(?:\d+D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(String(text || '').trim());
     if (!m) return null;
@@ -82,25 +82,25 @@
 
   JF.formatMin = (sec) => {
     sec = Math.max(0, Number(sec) || 0);
-    if (sec > 0 && sec < 60) return '< 1 Min.';
+    if (sec > 0 && sec < 60) return '< 1 min';
     const total = Math.round(sec / 60);
-    if (total < 60) return `${total} Min.`;
+    if (total < 60) return `${total} min`;
     const h = Math.floor(total / 60);
     const m = total % 60;
-    return m ? `${h} Std. ${m} Min.` : `${h} Std.`;
+    return m ? `${h} h ${m} min` : `${h} h`;
   };
 
   JF.formatTimeOfDay = (ts) =>
-    new Date(ts).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+    new Date(ts).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 
-  JF.rateLabel = (r) => `${String(r).replace('.', ',')}×`;
+  JF.rateLabel = (r) => `${r}×`;
 
-  /** Echte Zeit, die ein Video bei der geplanten Geschwindigkeit kostet. */
+  /** Real time a video takes at the planned playback speed. */
   JF.effective = (durationSec, rate) => durationSec / (rate > 0 ? rate : 1);
 
   /**
-   * Echte Zeit inklusive Puffer, die ein Video in der Restzeit braucht:
-   *   effektiv = dauer / rate,  puffer = max(effektiv × bufferPct / 100, bufferMinSec)
+   * Real time including buffer that a video needs from the remaining time:
+   *   effective = duration / rate,  buffer = max(effective × bufferPct / 100, bufferMinSec)
    */
   JF.neededSec = (durationSec, settings) => {
     const set = JF.withDefaults(settings);
@@ -109,11 +109,11 @@
     return eff + buffer;
   };
 
-  /** Restzeit der Session in Sekunden (echte Uhrzeit bis endsAt), nie negativ. */
+  /** Remaining session time in seconds (wall clock until endsAt), never negative. */
   JF.remainingSec = (session, now = Date.now()) =>
     session && session.endsAt ? Math.max(0, (session.endsAt - now) / 1000) : 0;
 
-  /** 'fit' | 'soon' (fällt in < SOON_GONE_SEC heraus) | 'out' */
+  /** 'fit' | 'soon' (drops out in < SOON_GONE_SEC) | 'out' */
   JF.fitState = (durationSec, remainingSec, settings) => {
     const need = JF.neededSec(durationSec, settings);
     if (!(durationSec > 0) || need > remainingSec) return 'out';
@@ -128,7 +128,7 @@
       .replace(/[\s.!?,;:]+$/, '')
       .trim();
 
-  /** Restliches Tagesbudget in Sekunden, oder null wenn kein Limit aktiv. */
+  /** Remaining daily budget in seconds, or null if no limit is active. */
   JF.dailyRemaining = (st, set) => {
     if (!(set.dailyLimitMin > 0) || st.dailyOverride === JF.todayKey()) return null;
     const used = st.daily && st.daily.date === JF.todayKey() ? st.daily.usedSec : 0;
@@ -137,7 +137,7 @@
 
   JF.watchUrl = (id) => `https://www.youtube.com/watch?v=${encodeURIComponent(id)}`;
 
-  /** Auswahlseite, zu der nach einem Video zurückgekehrt wird (nur relative YouTube-Pfade). */
+  /** Browse page to return to after a video (relative YouTube paths only). */
   JF.browseUrl = (href) => {
     try {
       const u = new URL(href, 'https://www.youtube.com');

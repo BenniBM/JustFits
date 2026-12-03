@@ -1,10 +1,10 @@
 /*
- * Orchestrierung im YouTube-Tab.
- * Zustand kommt aus chrome.storage.local (geschrieben vom Service Worker).
- * Neu gerendert wird bei Zustandsänderung, SPA-Navigation (yt-navigate-finish, URL-Wechsel)
- * und bei DOM-Änderungen (MutationObserver, gedrosselt, nur für den Filter).
- * Restzeit, HUD und Countdown rechnet der Tab lokal aus endsAt (1-s-Takt), der Filter läuft
- * zusätzlich alle 30 s – es gibt keinen Nachrichtenverkehr pro Sekunde.
+ * Orchestration in the YouTube tab.
+ * State comes from chrome.storage.local (written by the service worker).
+ * Re-renders on state changes, SPA navigation (yt-navigate-finish, URL change)
+ * and DOM changes (MutationObserver, throttled, filter only).
+ * The tab computes remaining time, HUD and countdown locally from endsAt (1 s tick); the filter
+ * also runs every 30 s. There is no per-second messaging.
  */
 (function (g) {
   'use strict';
@@ -20,18 +20,18 @@
   JF.send = async (type, data = {}) => {
     try {
       const r = await chrome.runtime.sendMessage({ type, ...data });
-      return r || { ok: false, error: 'Keine Antwort von der Erweiterung.' };
+      return r || { ok: false, error: 'No response from the extension.' };
     } catch (_) {
-      return { ok: false, error: 'Die Erweiterung wurde neu geladen – bitte die Seite neu laden.' };
+      return { ok: false, error: 'The extension was reloaded – please reload the page.' };
     }
   };
 
-  /* ---------- Freigabe des Videos auf der Watch-Seite ---------- */
+  /* ---------- Allowing the video on the watch page ---------- */
 
-  // Ergebnis der Prüfung beim Öffnen, nur für das aktuelle Video dieses Tabs.
+  // Result of the check on opening, only for the current video in this tab.
   // { videoId, status: 'checking' | 'allowed' | 'denied' | 'ended', reason? }
   let verdict = null;
-  // Service Worker bei Zeitende / Vorwarnung nur einmal pro Phase anstoßen.
+  // Nudge the service worker only once per phase when time runs out / the warning is due.
   let timeUpAsked = false;
   let warnAsked = false;
 
@@ -42,7 +42,7 @@
   async function checkVideo(vid, info) {
     verdict = { videoId: vid, status: 'checking' };
     const r = await JF.send('openVideo', { id: vid, title: info.title, durationSec: info.durationSec });
-    if (!verdict || verdict.videoId !== vid) return; // inzwischen weiternavigiert
+    if (!verdict || verdict.videoId !== vid) return; // navigated away in the meantime
     verdict = r.ok
       ? { videoId: vid, status: r.allowed ? 'allowed' : 'denied', reason: r.reason }
       : { videoId: vid, status: 'denied', reason: 'error' };
@@ -50,15 +50,15 @@
   }
 
   /**
-   * Nach dem Videoende gilt die Freigabe nicht mehr. Bis die Navigation zur Auswahlseite greift,
-   * nicht erneut prüfen (sonst würde das Video sofort wieder freigegeben).
+   * After the video ends, the permission no longer applies. Don't check again until the
+   * navigation to the browse page takes effect (otherwise the video would be allowed again).
    */
   JF.onVideoEnded = (vid) => {
     verdict = { videoId: vid, status: 'ended' };
     JF.scheduleRender();
   };
 
-  /** Watch-Seite in einer laufenden Session: freigegeben, abgelehnt oder noch in Prüfung? */
+  /** Watch page during a session: allowed, denied or still being checked? */
   function watchView(st, vid) {
     const s = st.session;
     if (s.currentVideo && s.currentVideo.id === vid) return { hud: true, mode: 'watch', videoId: vid };
@@ -72,13 +72,13 @@
         verdict = { videoId: vid, status: 'denied', reason: 'live' };
         return { screen: 'nofit', verdict, hud: true, mode: 'block', videoId: vid };
       }
-      // Länge noch unbekannt → warten (durationchange/loadedmetadata lösen erneut render() aus).
+      // Length still unknown → wait (durationchange/loadedmetadata trigger render() again).
       if (info && info.durationSec) checkVideo(vid, info);
     }
     return { hud: true, mode: 'block', videoId: vid };
   }
 
-  /* ---------- Was soll auf dieser Seite passieren? ---------- */
+  /* ---------- What should happen on this page? ---------- */
 
   function computeView() {
     const st = ctx.state;
@@ -117,11 +117,11 @@
     JF.panel.render(view.panel ? ctx : null);
     JF.panel.hud(view.hud ? ctx : null);
 
-    // Sanfter Hinweis kurz vor Ende – einmalig, nur im sichtbaren Tab.
+    // Gentle heads-up shortly before the end – once, only in the visible tab.
     const warned = st.phase === P.ACTIVE && !!st.session.warned;
     if (warned && !ctx.prevWarned && document.visibilityState === 'visible') {
       const rem = JF.remainingSec(st.session);
-      if (rem > 0) JF.panel.toast(`Noch ${JF.formatMin(rem)}. Zeit, langsam zum Ende zu kommen.`, 10000);
+      if (rem > 0) JF.panel.toast(`${JF.formatMin(rem)} left. Time to start wrapping up.`, 10000);
     }
     ctx.prevWarned = warned;
   }
@@ -135,9 +135,9 @@
     }, 30);
   };
 
-  /* ---------- Zustand laden & beobachten ---------- */
+  /* ---------- Load & observe state ---------- */
 
-  // Kurz verbergen, bis der Zustand da ist (verhindert Aufblitzen der Startseite). Failsafe nach 1,5 s.
+  // Hide briefly until the state is loaded (prevents the home page from flashing). Failsafe after 1.5 s.
   document.documentElement.setAttribute('data-jf-pending', '');
   const unhide = () => document.documentElement.removeAttribute('data-jf-pending');
   setTimeout(unhide, 1500);
@@ -150,7 +150,7 @@
     ctx.prevWarned = ctx.state.phase === P.ACTIVE && !!(ctx.state.session && ctx.state.session.warned);
     render();
     unhide();
-    JF.send('getState'); // lässt den Service Worker abgelaufene Sessions/Sperren aufräumen
+    JF.send('getState'); // lets the service worker clean up expired sessions/locks
     reportBrowseUrl();
   });
 
@@ -169,7 +169,7 @@
     if (changes.state || changes.settings) JF.scheduleRender();
   });
 
-  /* ---------- SPA-Navigation ---------- */
+  /* ---------- SPA navigation ---------- */
 
   let lastReportedBrowseUrl = null;
   function reportBrowseUrl() {
@@ -190,18 +190,18 @@
   document.addEventListener('yt-navigate-finish', onNavigate);
   document.addEventListener('yt-page-data-updated', onNavigate);
   window.addEventListener('popstate', onNavigate);
-  // Fallback, falls YouTube die Events umbenennt.
+  // Fallback in case YouTube renames the events.
   setInterval(() => {
     if (location.href !== lastUrl) onNavigate();
   }, 400);
 
-  /* ---------- DOM-Änderungen (neue Kacheln, recycelte Kacheln) ---------- */
+  /* ---------- DOM changes (new tiles, recycled tiles) ---------- */
 
   const sessionRunning = () => ctx.state && (ctx.state.phase === P.ACTIVE || ctx.state.phase === P.GRACE);
 
   const observer = new MutationObserver((records) => {
     if (!ctx.state) return;
-    if (records.some((r) => r.attributeName === 'dark')) JF.ui.ensure(); // YouTube-Theme gewechselt
+    if (records.some((r) => r.attributeName === 'dark')) JF.ui.ensure(); // YouTube theme changed
     if (sessionRunning()) JF.filter.schedule(ctx);
   });
   observer.observe(document.documentElement, {
@@ -213,10 +213,10 @@
 
   document.addEventListener('fullscreenchange', () => JF.ui.ensure());
 
-  /* ---------- Takt ---------- */
+  /* ---------- Tick ---------- */
 
-  // Jede Sekunde: HUD, Panel, Countdowns. Bei Zeitende/Vorwarnung den Service Worker anstoßen
-  // (Alarme können sich etwas verspäten).
+  // Every second: HUD, panel, countdowns. Nudge the service worker when time runs out or the
+  // warning is due (alarms can be slightly late).
   setInterval(() => {
     JF.screens.tick();
     if (!sessionRunning() || !ctx.state.session) return;
@@ -232,12 +232,12 @@
     }
     if (rem <= 0 && !timeUpAsked) {
       timeUpAsked = true;
-      // Läuft gerade ein Video, die frische Restlänge mitschicken (für das Angebot „zu Ende schauen“).
+      // If a video is playing, send its fresh remaining length (for the "finish this video" offer).
       JF.player.reportNow().then(() => JF.send('getState'));
     }
   }, 1000);
 
-  // Alle 30 s neu filtern: lange Videos fallen nach und nach weg.
+  // Re-filter every 30 s: long videos drop out one by one.
   setInterval(() => {
     if (sessionRunning()) JF.filter.schedule(ctx, 0);
   }, 30000);
