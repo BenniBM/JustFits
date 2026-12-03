@@ -3,48 +3,33 @@
  * Greift nur, wenn <html data-jf-phase="…"> gesetzt ist.
  */
 
-/* Auswahlphase: nicht passende Kacheln ausblenden */
-html[data-jf-phase="selecting"] [data-jf-state="hide"] {
+/* Laufende Session: nicht passende Kacheln ausblenden */
+html:is([data-jf-phase="active"], [data-jf-phase="grace"]) [data-jf-state="hide"] {
   display: none !important;
 }
 
-html[data-jf-phase="selecting"] [data-jf-host] {
+/* „Passt gleich nicht mehr“: dezent ausgegraut, mit kleinem Label */
+html[data-jf-phase="active"] [data-jf-state="soon"] {
   position: relative !important;
+  opacity: 0.55;
+  transition: opacity 0.6s ease;
 }
-
-/* „+ Zur Session“-Button auf dem Thumbnail */
-.jf-add-btn {
+html[data-jf-phase="active"] [data-jf-state="soon"]:hover {
+  opacity: 0.8;
+}
+html[data-jf-phase="active"] [data-jf-state="soon"]::after {
+  content: "passt gleich nicht mehr";
   position: absolute;
   top: 8px;
   left: 8px;
-  z-index: 50;
-  padding: 6px 11px;
-  border: 0;
+  z-index: 5;
+  padding: 3px 8px;
   border-radius: 999px;
-  background: rgba(22, 24, 27, 0.84);
-  color: #fff;
-  font: 500 12px/1.2 "Roboto", "Segoe UI", system-ui, sans-serif;
+  background: rgba(22, 24, 27, 0.78);
+  color: #f2f2f2;
+  font: 400 11px/1.3 "Roboto", "Segoe UI", system-ui, sans-serif;
   letter-spacing: 0.01em;
-  cursor: pointer;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
-  transition: background 0.15s, transform 0.15s;
-}
-.jf-add-btn:hover {
-  background: #2f6f6a;
-  transform: translateY(-1px);
-}
-.jf-add-btn.is-queued {
-  background: #2f6f6a;
-}
-.jf-add-btn.is-queued:hover {
-  background: rgba(22, 24, 27, 0.84);
-}
-.jf-add-btn:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
-html:not([data-jf-phase="selecting"]) .jf-add-btn {
-  display: none !important;
+  pointer-events: none;
 }
 
 /* Bevor der Zustand geladen ist, nichts von YouTube aufblitzen lassen */

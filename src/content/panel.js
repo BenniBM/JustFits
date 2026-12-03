@@ -1,5 +1,6 @@
 /*
- * Warteschlangen-Panel (Auswahlphase), Timer-HUD (Schauphase) und Toasts.
+ * Schlankes Session-Panel (unten rechts, einklappbar), Timer-HUD (unten links) und Toasts.
+ * Beide rechnen die Restzeit lokal aus endsAt und ticken jede Sekunde (siehe main.js).
  */
 (function (g) {
   'use strict';
@@ -8,25 +9,70 @@
   const P = JF.PHASE;
 
   let collapsed = sessionStorage.getItem('jf-panel-collapsed') === '1';
-  let hiddenEl = null;
+  let panelEl = null;
+  let panelKey = null;
   let hudEl = null;
+  let refs = {};
 
-  function setHiddenCount(n) {
-    if (!hiddenEl) return;
-    hiddenEl.textContent = n > 0 ? `${n} Videos ausgeblendet – zu lang, Shorts, Live oder ohne Länge.` : '';
-    hiddenEl.hidden = n === 0;
+  function endSession(btn) {
+    btn.disabled = true;
+    JF.send('endSession').then((r) => {
+      if (!r.ok) {
+        btn.disabled = false;
+        JF.panel.toast(r.error);
+      }
+    });
   }
 
-  async function letsGo(btn) {
-    btn.disabled = true;
-    const r = await JF.send('beginWatching');
-    if (!r.ok) {
-      btn.disabled = false;
-      JF.panel.toast(r.error);
-      return;
-    }
-    // Schon auf dem ersten Video? Dann einfach weiterspielen statt neu zu laden.
-    if (JF.dom.currentVideoId() !== r.videoId) location.assign(r.url);
+  function buildPanel(ctx) {
+    const s = ctx.state.session;
+    refs = {
+      free: h('span', { class: 'free mono' }),
+      remain: h('strong', { class: 'mono' }),
+      hidden: h('p', { class: 'hint', hidden: true }),
+      nothing: h(
+        'div',
+        { class: 'nothing', hidden: true },
+        h('p', {}, 'Auf dieser Seite passt gerade nichts mehr in deine Restzeit.'),
+        h('button', { class: 'btn secondary', onclick: (e) => endSession(e.currentTarget) }, 'Nichts passt mehr – Session beenden')
+      ),
+    };
+    const el = h(
+      'section',
+      { class: `panel${collapsed ? ' collapsed' : ''}`, 'aria-label': 'Deine Session' },
+      h(
+        'div',
+        {
+          class: 'panel-head',
+          title: 'Ein-/ausklappen',
+          onclick: () => {
+            collapsed = !collapsed;
+            sessionStorage.setItem('jf-panel-collapsed', collapsed ? '1' : '0');
+            el.classList.toggle('collapsed', collapsed);
+          },
+        },
+        h('h3', {}, 'Deine Session'),
+        refs.free
+      ),
+      h(
+        'div',
+        { class: 'panel-body' },
+        h(
+          'div',
+          { class: 'stats' },
+          h('p', { class: 'line' }, 'Noch ', refs.remain, ` · bis ${JF.formatTimeOfDay(s.endsAt)} Uhr`),
+          s.plan && h('p', { class: 'line muted' }, `Danach: ${s.plan}`)
+        ),
+        refs.hidden,
+        refs.nothing,
+        h(
+          'div',
+          { class: 'panel-foot' },
+          h('button', { class: 'btn link', onclick: (e) => endSession(e.currentTarget) }, 'Session beenden')
+        )
+      )
+    );
+    return el;
   }
 
   JF.panel = {
@@ -34,85 +80,34 @@
       const layer = JF.ui.layer('panel');
       if (!ctx) {
         layer.replaceChildren();
-        hiddenEl = null;
+        panelEl = null;
+        panelKey = null;
         return;
       }
       const s = ctx.state.session;
-      const rate = ctx.settings.planningRate;
-      const planned = JF.queueSum(s.queue, rate);
-      const free = Math.max(0, s.budgetSec - planned);
-      const pct = Math.min(100, (planned / s.budgetSec) * 100);
-
-      const items = s.queue.map((q, i) =>
-        h(
-          'li',
-          {},
-          h('span', { class: 'n' }, i + 1),
-          h('span', { class: 'title', title: q.title }, q.title),
-          h('span', { class: 'dur' }, JF.formatClock(JF.effective(q.durationSec, rate))),
-          h(
-            'span',
-            { class: 'tools' },
-            h('button', { class: 'icon-btn', title: 'Nach oben', disabled: i === 0, onclick: () => JF.send('moveInQueue', { id: q.id, dir: -1 }) }, '▲'),
-            h('button', { class: 'icon-btn', title: 'Nach unten', disabled: i === s.queue.length - 1, onclick: () => JF.send('moveInQueue', { id: q.id, dir: 1 }) }, '▼'),
-            h('button', { class: 'icon-btn', title: 'Entfernen', onclick: () => JF.send('removeFromQueue', { id: q.id }) }, '✕')
-          )
-        )
-      );
-
-      const go = h('button', { class: 'btn primary', disabled: !s.queue.length, onclick: (e) => letsGo(e.currentTarget) }, 'Los geht’s');
-      hiddenEl = h('div', { class: 'hint', hidden: true });
-
-      const el = h(
-        'section',
-        { class: `panel${collapsed ? ' collapsed' : ''}`, 'aria-label': 'Deine Session' },
-        h(
-          'div',
-          {
-            class: 'panel-head',
-            title: 'Ein-/ausklappen',
-            onclick: () => {
-              collapsed = !collapsed;
-              sessionStorage.setItem('jf-panel-collapsed', collapsed ? '1' : '0');
-              el.classList.toggle('collapsed', collapsed);
-            },
-          },
-          h('h3', {}, 'Deine Session'),
-          h('span', { class: 'free' }, `${JF.formatClock(free)} frei`)
-        ),
-        h(
-          'div',
-          { class: 'panel-body' },
-          h(
-            'div',
-            { class: 'stats' },
-            h('div', { class: 'bar' }, h('i', { style: `width:${pct}%` })),
-            h(
-              'div',
-              { class: 'nums' },
-              h('span', {}, `Verplant ${JF.formatClock(planned)}`),
-              h('span', {}, `Budget ${JF.formatMin(s.budgetSec)}`)
-            )
-          ),
-          s.queue.length
-            ? h('ol', { class: 'queue' }, items)
-            : h('p', { class: 'empty' }, 'Noch leer. Füg Videos mit „+ Zur Session“ hinzu.'),
-          rate !== 1 && h('div', { class: 'hint' }, `Geplant mit ${JF.rateLabel(rate)} Geschwindigkeit.`),
-          free < 60 && s.queue.length > 0 && h('div', { class: 'hint' }, 'Dein Budget ist verplant.'),
-          hiddenEl,
-          h(
-            'div',
-            { class: 'panel-foot' },
-            h('button', { class: 'btn link', onclick: () => JF.send('cancelSession') }, 'Abbrechen'),
-            go
-          )
-        )
-      );
-      layer.replaceChildren(el);
-      setHiddenCount(JF.filter.hiddenCount);
+      const key = `${s.id}:${s.endsAt}:${s.plan}`;
+      if (!panelEl || !panelEl.isConnected || key !== panelKey) {
+        panelEl = buildPanel(ctx);
+        panelKey = key;
+        layer.replaceChildren(panelEl);
+      }
+      this.tick(ctx);
     },
 
-    setHiddenCount,
+    /** Restzeit und Zähler aktualisieren, ohne neu zu bauen. */
+    tick(ctx) {
+      if (!panelEl || !panelEl.isConnected || !ctx || !ctx.state.session) return;
+      const rem = JF.remainingSec(ctx.state.session);
+      refs.free.textContent = JF.formatClock(rem);
+      refs.remain.textContent = JF.formatClock(rem);
+      const n = JF.filter.hiddenCount;
+      refs.hidden.textContent = n === 1 ? '1 Video ausgeblendet.' : `${n} Videos ausgeblendet.`;
+      refs.hidden.hidden = n === 0;
+      // Nichts sichtbar, obwohl Videos da sind – oder es kann rechnerisch gar nichts mehr passen.
+      const minNeeded = JF.neededSec(1, ctx.settings);
+      const nothing = (JF.filter.visibleCount === 0 && n > 0) || rem < minNeeded;
+      refs.nothing.hidden = !nothing;
+    },
 
     hud(ctx) {
       const layer = JF.ui.layer('hud');
@@ -127,21 +122,24 @@
         hudEl = h('div', { class: 'hud', role: 'timer' }, h('span', { class: 'main' }), h('span', { class: 'sub' }));
         layer.replaceChildren(hudEl);
       }
-      const rem = Math.max(0, s.budgetSec - s.usedSec);
       let main;
       let sub;
+      let warn = false;
       if (state.phase === P.GRACE) {
         main = 'Letztes Video';
         sub = 'danach Pause';
+        warn = true;
       } else {
+        const rem = JF.remainingSec(s);
         main = `Noch ${JF.formatClock(rem)}`;
-        const vid = JF.dom.currentVideoId();
-        const idx = s.queue.findIndex((q) => q.id === vid);
-        sub = `Video ${idx + 1} von ${s.queue.length}`;
+        sub = `bis ${JF.formatTimeOfDay(s.endsAt)}`;
+        warn = settings.warnMin > 0 && rem <= settings.warnMin * 60;
       }
-      hudEl.querySelector('.main').textContent = main;
-      hudEl.querySelector('.sub').textContent = `· ${sub}`;
-      hudEl.classList.toggle('warn', state.phase === P.WATCHING && settings.warnMin > 0 && rem <= settings.warnMin * 60);
+      const mainEl = hudEl.querySelector('.main');
+      const subEl = hudEl.querySelector('.sub');
+      if (mainEl.textContent !== main) mainEl.textContent = main;
+      if (subEl.textContent !== `· ${sub}`) subEl.textContent = `· ${sub}`;
+      hudEl.classList.toggle('warn', warn);
       hudEl.title = s.plan ? `Danach: ${s.plan}` : 'Restzeit deiner Session';
     },
 

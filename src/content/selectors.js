@@ -25,7 +25,20 @@
     /** Kacheln, die immer Shorts sind. */
     shortsItems: ['ytd-reel-item-renderer', 'ytm-shorts-lockup-view-model', 'ytm-shorts-lockup-view-model-v2'],
 
-    /** Ganze Regale, die in der Auswahlphase komplett verschwinden (Shorts). */
+    /** Werbung: eigene Kacheln/Slots oder Marker innerhalb einer normalen Kachel. */
+    ads: [
+      'ytd-ad-slot-renderer',
+      'ytd-in-feed-ad-layout-renderer',
+      'ytd-promoted-video-renderer',
+      'ytd-promoted-sparkles-web-renderer',
+      'ytd-display-ad-renderer',
+      'ytd-search-pyv-renderer',
+      'ytd-compact-promoted-video-renderer',
+      'ytd-banner-promo-renderer',
+      'ytd-statement-banner-renderer',
+    ],
+
+    /** Ganze Regale/Slots, die während einer Session komplett verschwinden (Shorts, Werbung). */
     shelves: [
       'ytd-reel-shelf-renderer',
       'ytd-rich-shelf-renderer[is-shorts]',
@@ -34,6 +47,11 @@
       'ytd-rich-section-renderer:has(ytm-shorts-lockup-view-model-v2)',
       'grid-shelf-view-model:has(ytm-shorts-lockup-view-model)',
       'grid-shelf-view-model:has(ytm-shorts-lockup-view-model-v2)',
+      'ytd-ad-slot-renderer',
+      'ytd-in-feed-ad-layout-renderer',
+      'ytd-search-pyv-renderer',
+      'ytd-banner-promo-renderer',
+      'ytd-statement-banner-renderer',
     ],
 
     /** Link zum Video innerhalb einer Kachel. */
@@ -94,9 +112,6 @@
     watchTitle: ['ytd-watch-metadata h1 yt-formatted-string', 'ytd-watch-metadata h1', 'h1.title', '#title h1'],
     microformatDuration: ['meta[itemprop="duration"]'],
     microformatId: ['meta[itemprop="identifier"]', 'meta[itemprop="videoId"]'],
-
-    /** Wird in der Schauphase ausgeblendet (Suche gesperrt). */
-    searchBox: ['ytd-masthead #center', 'ytd-searchbox', 'yt-searchbox', '#search-form', '#voice-search-button'],
   };
 
   /** Erstes passendes Element aus einer Selektorliste. */

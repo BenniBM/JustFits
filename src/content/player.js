@@ -1,13 +1,14 @@
 /*
- * Zeitmessung über das <video>-Element.
- *  - Gezählt wird nur echte Abspielzeit: Medienzeit-Fortschritt ÷ playbackRate.
- *    (12 Min. Video bei 1,5× kosten 8 Min. Budget; Pause = nichts passiert.)
- *  - Sprünge (Spulen) zählen nicht.
- *  - Nach „ended“ navigiert die Extension selbst zum nächsten Video der Warteschlange.
+ * Wiedergabe-Steuerung am <video>-Element.
+ *  - Die Restzeit der Session ist echte Uhrzeit (endsAt). Hier wird Abspielzeit nur für die
+ *    Zusammenfassung und das Verlängerungsangebot gemessen: Medienfortschritt ÷ playbackRate,
+ *    Sprünge (Spulen) zählen nicht. Gemeldet wird per 'progress' an den Service Worker.
+ *  - Videoende wird robust erkannt (ended, geleertes Element, ended-mode, URL-Wechsel – jeweils
+ *    nur kurz vor Schluss). Danach geht es zurück zur letzten Auswahlseite.
  *
  * Modi (von main.js gesetzt):
- *  'count' – aktuelles Video gehört zur Session → Zeit buchen
- *  'block' – Wiedergabe nicht erlaubt (Start, Sperre, Auswahl, falsche Seite) → pausieren
+ *  'watch' – Video ist freigegeben → abspielen lassen, Fortschritt melden
+ *  'block' – Wiedergabe nicht erlaubt (Start, Sperre, nicht freigegeben, Prüfung läuft) → pausieren
  */
 (function (g) {
   'use strict';
@@ -31,17 +32,20 @@
     });
   }
 
-  async function flush(v) {
+  /** Fortschritt melden. force: auch ohne neue Sekunden (z. B. genau bei Zeitende). */
+  const FLUSH_SEC = 5;
+  async function flush(v, force = false) {
     const seconds = pending;
+    if ((seconds <= 0 && !force) || !videoId || !v) return;
     pending = 0;
-    if (seconds <= 0 || !videoId) return;
     const ad = JF.dom.isAdShowing();
     const rate = v.playbackRate || 1;
+    // Restlänge nur melden, wenn das Video wirklich läuft (pausiert = „läuft nicht“).
     const remainingSec =
-      !ad && Number.isFinite(v.duration) && v.duration > 0 ? Math.max(0, (v.duration - v.currentTime) / rate) : undefined;
-    const r = await JF.send('tick', { seconds, videoId, remainingSec });
-    // Ein anderer YouTube-Tab spielt gerade die Session → hier pausieren, nicht doppelt zählen.
-    if (r && r.notOwner && !v.paused) v.pause();
+      !ad && !v.paused && Number.isFinite(v.duration) && v.duration > 0
+        ? Math.max(0, (v.duration - v.currentTime) / rate)
+        : undefined;
+    await JF.send('progress', { seconds, videoId, remainingSec });
   }
 
   /** Letzte bekannte Position des Session-Videos (ohne Werbung). */
@@ -57,15 +61,16 @@
   }
 
   /**
-   * Video ist fertig → Service Worker fragen, wie es weitergeht.
+   * Video ist fertig → Service Worker fragen, wie es weitergeht (letzte Auswahlseite oder Abschluss).
    * Werbung am Ende wird ignoriert, außer das eigentliche Video war schon praktisch durch.
    */
   async function handleEnded(v, id = videoId) {
-    if (mode !== 'count' || !id || endedFor === id) return;
+    if (mode !== 'watch' || !id || endedFor === id) return;
     if (JF.dom.isAdShowing() && !nearEnd(id)) return;
     endedFor = id;
     if (v && pending > 0) await flush(v);
     const r = await JF.send('videoEnded', { videoId: id });
+    if (JF.onVideoEnded) JF.onVideoEnded(id);
     if (r.ok && r.url) location.assign(r.url);
   }
 
@@ -78,9 +83,8 @@
       if (mode === 'block') {
         v.pause();
         if (isMain(v)) pausedByUs = true;
-      } else if (mode === 'count' && isMain(v)) {
+      } else if (mode === 'watch' && isMain(v)) {
         lastT = v.currentTime;
-        JF.send('claim');
       }
     },
     true
@@ -91,7 +95,7 @@
     (e) => {
       const v = e.target;
       if (!(v instanceof HTMLMediaElement) || !isMain(v)) return;
-      if (mode !== 'count') {
+      if (mode !== 'watch') {
         lastT = null;
         if (mode === 'block' && !v.paused) {
           v.pause();
@@ -108,7 +112,7 @@
       }
       lastT = t;
       if (!JF.dom.isAdShowing() && Number.isFinite(v.duration)) lastPos = { id: videoId, t, d: v.duration };
-      if (pending >= 1) flush(v);
+      if (pending >= FLUSH_SEC) flush(v);
       if (atEnd(v) && v.paused) handleEnded(v);
     },
     true
@@ -126,7 +130,7 @@
     'pause',
     (e) => {
       const v = e.target;
-      if (!isMain(v) || mode !== 'count') return;
+      if (!isMain(v) || mode !== 'watch') return;
       if (pending > 0) flush(v);
       if (atEnd(v)) handleEnded(v);
     },
@@ -147,7 +151,7 @@
     document.addEventListener(
       type,
       (e) => {
-        if (isMain(e.target) && mode === 'count' && nearEnd(videoId)) handleEnded(null);
+        if (isMain(e.target) && mode === 'watch' && nearEnd(videoId)) handleEnded(null);
       },
       true
     );
@@ -155,7 +159,7 @@
 
   // Zusätzliches Signal: YouTube setzt „ended-mode“ am Player.
   setInterval(() => {
-    if (mode !== 'count' || !videoId) return;
+    if (mode !== 'watch' || !videoId) return;
     const p = JF.q(document, JF.SEL.player);
     if (p && p.classList.contains(JF.SEL.endedClass) && nearEnd(videoId)) handleEnded(JF.dom.getVideo());
   }, 1000);
@@ -172,9 +176,9 @@
       videoId = nextVideoId || null;
       if (videoId !== prevVid) {
         // YouTube ist selbst zum nächsten Video gesprungen (eigenes Autoplay), das alte war durch:
-        // als beendet werten und zur nächsten Session-URL umleiten statt YouTubes Vorschlag.
-        if (prevMode === 'count' && prevVid && endedFor !== prevVid && nearEnd(prevVid)) {
-          mode = 'count';
+        // als beendet werten und zur letzten Auswahlseite umleiten statt YouTubes Vorschlag.
+        if (prevMode === 'watch' && prevVid && endedFor !== prevVid && nearEnd(prevVid)) {
+          mode = 'watch';
           handleEnded(null, prevVid);
           mode = nextMode;
         }
@@ -185,22 +189,18 @@
       if (mode === 'block') {
         pauseAll();
         if (prevMode !== 'block' && document.fullscreenElement) document.exitFullscreen().catch(() => {});
-      } else if (mode === 'count' && prevMode !== 'count') {
+      } else if (mode === 'watch' && prevMode !== 'watch') {
         const v = JF.dom.getVideo();
-        if (v && v.paused && pausedByUs) {
-          // Wir hatten pausiert (Seitenstart, „Video noch zu Ende schauen“, „Los geht’s“) → weiter
-          v.play().catch(() => {});
-        } else if (v && !v.paused) {
-          JF.send('claim');
-        }
+        // Wir hatten pausiert (Seitenstart während der Prüfung, „Video noch zu Ende schauen“) → weiter
+        if (v && v.paused && pausedByUs) v.play().catch(() => {});
         pausedByUs = false;
       }
     },
 
-    /** Ein anderer Tab hat übernommen. */
-    yieldPlayback() {
-      const v = JF.dom.getVideo();
-      if (v && !v.paused) v.pause();
+    /** Sofort Fortschritt melden (bei Zeitende, damit der Service Worker die frische Restlänge kennt). */
+    reportNow() {
+      if (mode !== 'watch') return Promise.resolve();
+      return flush(JF.dom.getVideo(), true);
     },
   };
 })(globalThis);

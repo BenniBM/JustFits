@@ -12,7 +12,7 @@
       <header>
         <p class="eyebrow">JustFits</p>
         <h1>Einstellungen</h1>
-        <p class="muted">Änderungen werden sofort gespeichert und gelten ab der nächsten Session.</p>
+        <p class="muted">Änderungen werden sofort gespeichert. Budget und Pause gelten ab der nächsten Session, Puffer und Geschwindigkeit wirken sofort auf den Filter.</p>
       </header>
 
       <form id="form" class="card" novalidate>
@@ -25,19 +25,31 @@
         <label class="field">
           <span>Übliche Wiedergabegeschwindigkeit</span>
           <span class="input"><select name="planningRate"></select></span>
-          <small>Damit wird geplant, ob ein Video ins Budget passt. 12 Min. bei 1,5× kosten 8 Min. Gezählt wird immer die echte Abspielzeit.</small>
+          <small>Damit rechnet der Filter, ob ein Video noch passt. 12 Min. bei 1,5× brauchen 8 Min. Die Restzeit selbst ist immer echte Uhrzeit.</small>
+        </label>
+
+        <h2>Filter</h2>
+        <label class="field">
+          <span>Puffer pro Video</span>
+          <span class="input"><input type="number" name="bufferPct" min="0" max="50" step="1" /> %</span>
+          <small>Zuschlag auf die Videolänge für Werbung, kurze Pausen und das Zurückfinden. 10 Min. brauchen mit 15 % also 11:30.</small>
+        </label>
+        <label class="field">
+          <span>Mindestpuffer</span>
+          <span class="input"><input type="number" name="bufferMinSec" min="0" max="600" step="10" /> Sek.</span>
+          <small>Kurze Videos bekommen mindestens so viel Puffer. Ein 2-Min.-Video braucht mit 60 s also 3 Min.</small>
         </label>
 
         <h2>Ende der Session</h2>
         <label class="field">
-          <span>Hinweis vor Budgetende</span>
+          <span>Hinweis vor Ende</span>
           <span class="input"><input type="number" name="warnMin" min="0" max="30" step="1" /> Min. vorher</span>
           <small>0 = kein Hinweis.</small>
         </label>
         <label class="field">
           <span>„Video noch zu Ende schauen“ erlauben</span>
           <span class="input">wenn weniger als <input type="number" name="graceMaxMin" min="0" max="30" step="1" /> Min. übrig</span>
-          <small>Gilt nur, wenn das Budget mitten im Video abläuft. 0 = nie.</small>
+          <small>Gilt nur, wenn die Zeit mitten in einem laufenden Video abläuft. 0 = nie.</small>
         </label>
         <label class="field">
           <span>Pause nach der Session</span>
@@ -66,7 +78,8 @@
         <h2>Warum so?</h2>
         <ul>
           <li><strong>Absicht zuerst:</strong> Du legst Budget und Plan fest, bevor der Sog einsetzt.</li>
-          <li><strong>Natürliches Ende:</strong> Nach der Warteschlange kommt nichts nach.</li>
+          <li><strong>Die Uhr läuft:</strong> Ab dem Start zählt echte Zeit. Du siehst nur Videos, die noch hineinpassen.</li>
+          <li><strong>Natürliches Ende:</strong> Wenn die Zeit um ist, kommt nichts nach.</li>
           <li><strong>Reibung statt Verbot:</strong> Weiterschauen geht, aber nur mit einer bewussten Handlung.</li>
         </ul>
         <p class="muted small">

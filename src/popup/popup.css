@@ -9,8 +9,4 @@ input.custom { width: 74px; border-radius: 999px; padding: 6px 10px; }
 .next { background: var(--accent-soft); border-radius: 10px; padding: 10px 12px; margin: 12px 0; }
 .next .k { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
 .next .v { font-size: 15px; font-weight: 500; }
-ol { margin: 10px 0 0; padding-left: 20px; font-size: 13px; }
-ol li { margin: 3px 0; }
-ol li.current { font-weight: 500; }
-ol li.done { color: var(--muted); text-decoration: line-through; }
 footer { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 6px; text-align: right; }

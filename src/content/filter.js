@@ -1,10 +1,15 @@
 /*
- * Längenfilter für die Auswahlphase:
- * Sichtbar bleiben nur Videos, deren (geplante) Länge in die Restzeit passt,
- * plus Videos, die schon in der Warteschlange sind. Shorts, Live und Videos ohne
- * erkennbare Länge verschwinden. Jede sichtbare Kachel bekommt „+ Zur Session“.
+ * Längenfilter für alle Listen (Startseite, Abos, Suche, Kanal, Seitenleiste):
+ * Sichtbar bleibt nur, was inklusive Puffer in die Restzeit passt (JF.neededSec ≤ Restzeit).
+ * Shorts, Live/Premieren, Videos ohne erkennbare Länge, Mixe und Werbung verschwinden immer.
  *
- * Ausgeblendet wird nur per Attribut + CSS (content.css), YouTubes DOM bleibt intakt.
+ * Zustände am Element (data-jf-state, Styles in content.css):
+ *   'show' – passt
+ *   'soon' – passt noch, fällt aber in < 60 s heraus (dezent ausgegraut)
+ *   'hide' – passt nicht
+ * Eine Kachel unter der Maus wird erst ausgeblendet, wenn die Maus sie verlässt.
+ *
+ * Ausgeblendet wird nur per Attribut + CSS, YouTubes DOM bleibt intakt.
  */
 (function (g) {
   'use strict';
@@ -15,6 +20,8 @@
   let shelfSel = null;
   let timer = null;
   let active = false;
+  let lastCtx = null;
+  const leaveWatch = new WeakSet();
 
   function selectors() {
     if (itemSel == null) {
@@ -23,61 +30,39 @@
     }
   }
 
-  async function onButtonClick(e) {
-    e.preventDefault();
-    e.stopPropagation();
-    e.stopImmediatePropagation();
-    const btn = e.currentTarget;
-    const { id, title, dur } = btn.dataset;
-    const queued = btn.classList.contains('is-queued');
-    btn.disabled = true;
-    const r = queued
-      ? await JF.send('removeFromQueue', { id })
-      : await JF.send('addToQueue', { item: { id, title, durationSec: Number(dur) } });
-    btn.disabled = false;
-    if (!r.ok) JF.panel.toast(r.error);
-  }
-
-  function ensureButton(item, info, queued) {
-    let btn = null;
-    for (const child of item.children) if (child.classList.contains('jf-add-btn')) btn = child;
-    if (!btn) {
-      btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'jf-add-btn';
-      btn.addEventListener('click', onButtonClick, true);
-      // Klicks sollen nicht bis zu YouTubes Kachel-Handlern durchsickern.
-      for (const t of ['mousedown', 'pointerdown', 'touchstart']) btn.addEventListener(t, (e) => e.stopPropagation());
-      item.setAttribute('data-jf-host', '');
-      item.prepend(btn);
-    }
-    if (btn.dataset.id !== info.id) btn.dataset.id = info.id;
-    btn.dataset.title = info.title || '';
-    btn.dataset.dur = String(info.durationSec);
-    const label = queued ? '✓ In der Session' : '+ Zur Session';
-    if (btn.textContent !== label) btn.textContent = label;
-    btn.classList.toggle('is-queued', queued);
-  }
-
-  function removeButton(item) {
-    for (const child of [...item.children]) if (child.classList.contains('jf-add-btn')) child.remove();
-  }
-
   function setState(el, value) {
     if (el.getAttribute('data-jf-state') !== value) el.setAttribute('data-jf-state', value);
   }
 
+  function isHovered(el) {
+    try {
+      return el.matches(':hover');
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /** Sobald die Maus die Kachel verlässt, neu filtern (dann darf sie verschwinden). */
+  function watchLeave(item) {
+    if (leaveWatch.has(item)) return;
+    leaveWatch.add(item);
+    item.addEventListener('mouseleave', () => lastCtx && JF.filter.schedule(lastCtx, 0));
+  }
+
   JF.filter = {
     hiddenCount: 0,
+    visibleCount: 0,
 
     apply(ctx) {
       selectors();
       active = true;
+      lastCtx = ctx;
       const s = ctx.state.session;
-      const rate = ctx.settings.planningRate;
-      const rest = s.budgetSec - JF.queueSum(s.queue, rate);
-      const queued = new Set(s.queue.map((q) => q.id));
+      const settings = ctx.settings;
+      // In der Verlängerung ist die Zeit schon um → nichts passt mehr.
+      const rest = ctx.state.phase === JF.PHASE.ACTIVE ? JF.remainingSec(s) : 0;
       let hidden = 0;
+      let visible = 0;
 
       if (itemSel) {
         for (const item of document.querySelectorAll(itemSel)) {
@@ -85,14 +70,21 @@
           const parent = item.parentElement && item.parentElement.closest(itemSel);
           if (parent) continue;
           const info = JF.dom.classify(item);
-          const show =
-            info.kind === 'video' && (queued.has(info.id) || JF.effective(info.durationSec, rate) <= rest + 0.5);
-          setState(item, show ? 'show' : 'hide');
-          if (show) ensureButton(item, info, queued.has(info.id));
-          else {
-            removeButton(item);
-            hidden++;
+          let next = info.kind === 'video' ? JF.fitState(info.durationSec, rest, settings) : 'out';
+          if (next === 'fit') next = 'show';
+          if (next === 'out') {
+            const prev = item.getAttribute('data-jf-state');
+            // Kein Wegspringen unter der Maus: bis zum Verlassen nur ausgrauen.
+            if (info.kind === 'video' && (prev === 'show' || prev === 'soon') && isHovered(item)) {
+              next = 'soon';
+              watchLeave(item);
+            } else {
+              next = 'hide';
+            }
           }
+          setState(item, next);
+          if (next === 'hide') hidden++;
+          else visible++;
         }
       }
       if (shelfSel) {
@@ -100,25 +92,29 @@
       }
 
       this.hiddenCount = hidden;
-      JF.panel.setHiddenCount(hidden);
+      this.visibleCount = visible;
     },
 
     /** Nach DOM-Änderungen gedrosselt neu filtern. */
-    schedule(ctx) {
+    schedule(ctx, delay = 250) {
+      lastCtx = ctx;
       if (timer) return;
       timer = setTimeout(() => {
         timer = null;
-        if (ctx.state && ctx.state.phase === JF.PHASE.SELECTING) this.apply(ctx);
-      }, 250);
+        const st = lastCtx && lastCtx.state;
+        if (st && (st.phase === JF.PHASE.ACTIVE || st.phase === JF.PHASE.GRACE) && st.session) {
+          this.apply(lastCtx);
+          if (JF.panel) JF.panel.tick(lastCtx);
+        }
+      }, delay);
     },
 
     clear() {
       if (!active) return;
       active = false;
       document.querySelectorAll('[data-jf-state]').forEach((el) => el.removeAttribute('data-jf-state'));
-      document.querySelectorAll('[data-jf-host]').forEach((el) => el.removeAttribute('data-jf-host'));
-      document.querySelectorAll('.jf-add-btn').forEach((b) => b.remove());
       this.hiddenCount = 0;
+      this.visibleCount = 0;
     },
   };
 })(globalThis);

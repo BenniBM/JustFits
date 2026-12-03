@@ -1,0 +1,12 @@
+# Interne Notizen, Konzept und Agenten-Arbeitskopien
+.claude/
+
+# System / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Falls später Tooling dazukommt
+node_modules/
+*.zip

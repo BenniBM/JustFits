@@ -12,7 +12,7 @@
     rateSelect.append(opt);
   }
 
-  const NUMBER_FIELDS = ['defaultBudgetMin', 'lockMin', 'warnMin', 'graceMaxMin', 'dailyLimitMin'];
+  const NUMBER_FIELDS = ['defaultBudgetMin', 'lockMin', 'warnMin', 'graceMaxMin', 'bufferPct', 'bufferMinSec', 'dailyLimitMin'];
 
   function fill(settings) {
     for (const name of NUMBER_FIELDS) form.elements[name].value = settings[name];

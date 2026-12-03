@@ -88,51 +88,37 @@
     ];
   }
 
-  function queueList(s, showProgress) {
-    return h(
-      'ol',
-      {},
-      s.queue.map((q, i) => {
-        const cls = showProgress ? ((s.done || []).includes(q.id) ? 'done' : i === s.currentIndex ? 'current' : '') : '';
-        return h('li', { class: cls }, `${q.title} · ${JF.formatClock(q.durationSec)}`);
-      })
-    );
-  }
-
   function view(st, set) {
     const s = st.session;
     switch (st.phase) {
-      case P.SELECTING: {
-        const free = Math.max(0, s.budgetSec - JF.queueSum(s.queue, set.planningRate));
+      case P.ACTIVE: {
+        const rem = JF.remainingSec(s);
         return [
-          h('p', { class: 'eyebrow' }, 'Auswahlphase'),
-          h('p', { class: 'big mono' }, `${JF.formatClock(free)}`),
-          h('p', { class: 'muted' }, `frei von ${JF.formatMin(s.budgetSec)} · ${s.queue.length} Video(s) gewählt`),
-          s.queue.length > 0 && queueList(s, false),
-          h(
-            'div',
-            { class: 'actions' },
-            h('button', { class: 'btn primary', onclick: openYouTube }, 'Zu YouTube'),
-            h('button', { class: 'btn secondary', onclick: () => send('cancelSession') }, 'Abbrechen')
-          ),
-        ];
-      }
-      case P.WATCHING:
-      case P.GRACE: {
-        const rem = Math.max(0, s.budgetSec - s.usedSec);
-        return [
-          h('p', { class: 'eyebrow' }, st.phase === P.GRACE ? 'Letztes Video läuft zu Ende' : 'Restzeit'),
-          h('p', { class: 'big mono' }, st.phase === P.GRACE ? '+' : JF.formatClock(rem)),
+          h('p', { class: 'eyebrow' }, 'Restzeit'),
+          h('p', { class: 'big mono', id: 'remaining' }, JF.formatClock(rem)),
+          h('p', { class: 'muted' }, `bis ${JF.formatTimeOfDay(s.endsAt)} Uhr · Budget ${JF.formatMin(s.budgetSec)}`),
           s.plan && h('div', { class: 'next' }, h('span', { class: 'k' }, 'Danach'), h('span', { class: 'v' }, s.plan)),
-          queueList(s, true),
           h(
             'div',
             { class: 'actions' },
             h('button', { class: 'btn primary', onclick: openYouTube }, 'Zu YouTube'),
-            h('button', { class: 'btn secondary', onclick: () => send('cancelSession') }, 'Session jetzt beenden')
+            h('button', { class: 'btn secondary', onclick: () => send('endSession') }, 'Session beenden')
           ),
         ];
       }
+      case P.GRACE:
+        return [
+          h('p', { class: 'eyebrow' }, 'Zeit ist um'),
+          h('h1', {}, 'Dein letztes Video läuft zu Ende.'),
+          h('p', { class: 'muted' }, 'Danach macht YouTube Pause.'),
+          s.plan && h('div', { class: 'next' }, h('span', { class: 'k' }, 'Danach'), h('span', { class: 'v' }, s.plan)),
+          h(
+            'div',
+            { class: 'actions' },
+            h('button', { class: 'btn primary', onclick: openYouTube }, 'Zu YouTube'),
+            h('button', { class: 'btn secondary', onclick: () => send('endSession') }, 'Jetzt beenden')
+          ),
+        ];
       case P.LOCKED: {
         const left = Math.max(0, (st.lock.until - Date.now()) / 1000);
         const plan = st.lock.summary && st.lock.summary.plan;
@@ -171,9 +157,20 @@
     render(st, set);
   });
 
+  let asked = false;
   setInterval(() => {
-    const el = document.getElementById('lock-left');
-    if (el && current && current.st.lock) el.textContent = JF.formatClock((current.st.lock.until - Date.now()) / 1000);
+    if (!current) return;
+    const { st } = current;
+    const lockEl = document.getElementById('lock-left');
+    if (lockEl && st.lock) lockEl.textContent = JF.formatClock((st.lock.until - Date.now()) / 1000);
+    const remEl = document.getElementById('remaining');
+    if (remEl && st.session) remEl.textContent = JF.formatClock(JF.remainingSec(st.session));
+    // Zeit oder Sperre abgelaufen → Service Worker aufräumen lassen (Antwort kommt über onChanged).
+    const due = (st.phase === P.ACTIVE && JF.remainingSec(st.session) <= 0) || (st.phase === P.LOCKED && st.lock && Date.now() >= st.lock.until);
+    if (due && !asked) {
+      asked = true;
+      send('getState').then(() => (asked = false));
+    }
   }, 1000);
 
   refresh();

@@ -2,7 +2,9 @@
  * Orchestrierung im YouTube-Tab.
  * Zustand kommt aus chrome.storage.local (geschrieben vom Service Worker).
  * Neu gerendert wird bei Zustandsänderung, SPA-Navigation (yt-navigate-finish, URL-Wechsel)
- * und – nur in der Auswahlphase – bei DOM-Änderungen (MutationObserver, gedrosselt).
+ * und bei DOM-Änderungen (MutationObserver, gedrosselt, nur für den Filter).
+ * Restzeit, HUD und Countdown rechnet der Tab lokal aus endsAt (1-s-Takt), der Filter läuft
+ * zusätzlich alle 30 s – es gibt keinen Nachrichtenverkehr pro Sekunde.
  */
 (function (g) {
   'use strict';
@@ -24,37 +26,73 @@
     }
   };
 
-  chrome.runtime.onMessage.addListener((msg) => {
-    if (msg && msg.type === 'yield') JF.player.yieldPlayback();
-  });
+  /* ---------- Freigabe des Videos auf der Watch-Seite ---------- */
 
-  /* ---------- Suche in der Schauphase sperren (Selektoren aus selectors.js) ---------- */
+  // Ergebnis der Prüfung beim Öffnen, nur für das aktuelle Video dieses Tabs.
+  // { videoId, status: 'checking' | 'allowed' | 'denied' | 'ended', reason? }
+  let verdict = null;
+  // Service Worker bei Zeitende / Vorwarnung nur einmal pro Phase anstoßen.
+  let timeUpAsked = false;
+  let warnAsked = false;
 
-  const style = document.createElement('style');
-  style.textContent = `
-html:is([data-jf-phase="watching"], [data-jf-phase="grace"]) :is(${JF.SEL.searchBox.join(', ')}) {
-  display: none !important;
-}`;
-  (document.head || document.documentElement).appendChild(style);
+  function verdictFor(vid) {
+    return verdict && verdict.videoId === vid ? verdict : null;
+  }
+
+  async function checkVideo(vid, info) {
+    verdict = { videoId: vid, status: 'checking' };
+    const r = await JF.send('openVideo', { id: vid, title: info.title, durationSec: info.durationSec });
+    if (!verdict || verdict.videoId !== vid) return; // inzwischen weiternavigiert
+    verdict = r.ok
+      ? { videoId: vid, status: r.allowed ? 'allowed' : 'denied', reason: r.reason }
+      : { videoId: vid, status: 'denied', reason: 'error' };
+    JF.scheduleRender();
+  }
+
+  /**
+   * Nach dem Videoende gilt die Freigabe nicht mehr. Bis die Navigation zur Auswahlseite greift,
+   * nicht erneut prüfen (sonst würde das Video sofort wieder freigegeben).
+   */
+  JF.onVideoEnded = (vid) => {
+    verdict = { videoId: vid, status: 'ended' };
+    JF.scheduleRender();
+  };
+
+  /** Watch-Seite in einer laufenden Session: freigegeben, abgelehnt oder noch in Prüfung? */
+  function watchView(st, vid) {
+    const s = st.session;
+    if (s.currentVideo && s.currentVideo.id === vid) return { hud: true, mode: 'watch', videoId: vid };
+    const v = verdictFor(vid);
+    if (v && v.status === 'allowed') return { hud: true, mode: 'watch', videoId: vid };
+    if (v && v.status === 'ended') return { hud: true, mode: 'block', videoId: vid };
+    if (v && v.status === 'denied') return { screen: 'nofit', verdict: v, hud: true, mode: 'block', videoId: vid };
+    if (!v) {
+      const info = JF.dom.watchInfo();
+      if (info && info.live) {
+        verdict = { videoId: vid, status: 'denied', reason: 'live' };
+        return { screen: 'nofit', verdict, hud: true, mode: 'block', videoId: vid };
+      }
+      // Länge noch unbekannt → warten (durationchange/loadedmetadata lösen erneut render() aus).
+      if (info && info.durationSec) checkVideo(vid, info);
+    }
+    return { hud: true, mode: 'block', videoId: vid };
+  }
 
   /* ---------- Was soll auf dieser Seite passieren? ---------- */
 
   function computeView() {
     const st = ctx.state;
     const vid = JF.dom.currentVideoId();
-    const s = st.session;
+    if (verdict && verdict.videoId !== vid) verdict = null;
     switch (st.phase) {
-      case P.SELECTING:
-        return { screen: vid ? 'select' : null, panel: true, filter: true, mode: 'block', videoId: vid };
-      case P.WATCHING: {
-        const inQueue = !!vid && s.queue.some((q) => q.id === vid);
-        return inQueue
-          ? { hud: true, mode: 'count', videoId: vid }
-          : { screen: 'guard', mode: 'block', videoId: vid };
-      }
+      case P.ACTIVE:
+        if (vid) return { ...watchView(st, vid), filter: true };
+        return { panel: true, hud: true, filter: true, mode: 'block', videoId: null };
       case P.GRACE: {
-        const ok = !!vid && s.grace && s.grace.videoId === vid;
-        return ok ? { hud: true, mode: 'count', videoId: vid } : { screen: 'guard', mode: 'block', videoId: vid };
+        const ok = !!vid && st.session.grace && st.session.grace.videoId === vid;
+        return ok
+          ? { hud: true, filter: true, mode: 'watch', videoId: vid }
+          : { screen: 'grace', hud: true, filter: true, mode: 'block', videoId: vid };
       }
       case P.LOCKED:
         return { screen: 'lock', mode: 'block', videoId: vid };
@@ -63,8 +101,6 @@ html:is([data-jf-phase="watching"], [data-jf-phase="grace"]) :is(${JF.SEL.search
         return { screen: 'start', mode: 'block', videoId: vid };
     }
   }
-
-  let lastSetCurrent = null;
 
   function render() {
     if (!ctx.state) return;
@@ -81,20 +117,11 @@ html:is([data-jf-phase="watching"], [data-jf-phase="grace"]) :is(${JF.SEL.search
     JF.panel.render(view.panel ? ctx : null);
     JF.panel.hud(view.hud ? ctx : null);
 
-    // Warteschlange: aktuelles Video merken, wenn man ein anderes aus der Queue öffnet.
-    if (st.phase === P.WATCHING && view.mode === 'count') {
-      const cur = st.session.queue[st.session.currentIndex];
-      if (cur && cur.id !== view.videoId && lastSetCurrent !== view.videoId) {
-        lastSetCurrent = view.videoId;
-        JF.send('setCurrent', { videoId: view.videoId });
-      }
-    }
-
-    // Sanfter Hinweis kurz vor Budgetende (nur im Tab, der gerade läuft).
-    const warned = st.phase === P.WATCHING && !!st.session.warned;
-    if (warned && !ctx.prevWarned && view.hud) {
-      const rem = Math.max(0, st.session.budgetSec - st.session.usedSec);
-      JF.panel.toast(`Noch ${JF.formatMin(rem)}. Zeit, langsam zum Ende zu kommen.`, 10000);
+    // Sanfter Hinweis kurz vor Ende – einmalig, nur im sichtbaren Tab.
+    const warned = st.phase === P.ACTIVE && !!st.session.warned;
+    if (warned && !ctx.prevWarned && document.visibilityState === 'visible') {
+      const rem = JF.remainingSec(st.session);
+      if (rem > 0) JF.panel.toast(`Noch ${JF.formatMin(rem)}. Zeit, langsam zum Ende zu kommen.`, 10000);
     }
     ctx.prevWarned = warned;
   }
@@ -115,28 +142,50 @@ html:is([data-jf-phase="watching"], [data-jf-phase="grace"]) :is(${JF.SEL.search
   const unhide = () => document.documentElement.removeAttribute('data-jf-pending');
   setTimeout(unhide, 1500);
 
+  const validState = (s) => (s && Object.values(P).includes(s.phase) ? s : JF.initialState());
+
   chrome.storage.local.get(['state', 'settings']).then(({ state, settings }) => {
-    ctx.state = state && state.phase ? state : JF.initialState();
+    ctx.state = validState(state);
     ctx.settings = JF.withDefaults(settings);
-    ctx.prevWarned = ctx.state.phase === P.WATCHING && !!(ctx.state.session && ctx.state.session.warned);
+    ctx.prevWarned = ctx.state.phase === P.ACTIVE && !!(ctx.state.session && ctx.state.session.warned);
     render();
     unhide();
-    JF.send('getState'); // lässt den Service Worker abgelaufene Sperren etc. aufräumen
+    JF.send('getState'); // lässt den Service Worker abgelaufene Sessions/Sperren aufräumen
+    reportBrowseUrl();
   });
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
-    if (changes.state) ctx.state = changes.state.newValue || JF.initialState();
+    if (changes.state) {
+      const prev = ctx.state;
+      ctx.state = validState(changes.state.newValue);
+      if (!prev || prev.phase !== ctx.state.phase) {
+        verdict = null;
+        timeUpAsked = false;
+        warnAsked = false;
+      }
+    }
     if (changes.settings) ctx.settings = JF.withDefaults(changes.settings.newValue);
     if (changes.state || changes.settings) JF.scheduleRender();
   });
 
   /* ---------- SPA-Navigation ---------- */
 
+  let lastReportedBrowseUrl = null;
+  function reportBrowseUrl() {
+    const st = ctx.state;
+    if (!st || st.phase !== P.ACTIVE || !st.session) return;
+    const url = JF.browseUrl(location.href);
+    if (!url || url === st.session.lastBrowseUrl || url === lastReportedBrowseUrl) return;
+    lastReportedBrowseUrl = url;
+    JF.send('setBrowseUrl', { url });
+  }
+
   let lastUrl = location.href;
   const onNavigate = () => {
     lastUrl = location.href;
     JF.scheduleRender();
+    reportBrowseUrl();
   };
   document.addEventListener('yt-navigate-finish', onNavigate);
   document.addEventListener('yt-page-data-updated', onNavigate);
@@ -148,10 +197,12 @@ html:is([data-jf-phase="watching"], [data-jf-phase="grace"]) :is(${JF.SEL.search
 
   /* ---------- DOM-Änderungen (neue Kacheln, recycelte Kacheln) ---------- */
 
+  const sessionRunning = () => ctx.state && (ctx.state.phase === P.ACTIVE || ctx.state.phase === P.GRACE);
+
   const observer = new MutationObserver((records) => {
     if (!ctx.state) return;
     if (records.some((r) => r.attributeName === 'dark')) JF.ui.ensure(); // YouTube-Theme gewechselt
-    if (ctx.state.phase === P.SELECTING) JF.filter.schedule(ctx);
+    if (sessionRunning()) JF.filter.schedule(ctx);
   });
   observer.observe(document.documentElement, {
     childList: true,
@@ -162,6 +213,32 @@ html:is([data-jf-phase="watching"], [data-jf-phase="grace"]) :is(${JF.SEL.search
 
   document.addEventListener('fullscreenchange', () => JF.ui.ensure());
 
-  // Countdowns (Sperre) jede Sekunde aktualisieren.
-  setInterval(() => JF.screens.tick(), 1000);
+  /* ---------- Takt ---------- */
+
+  // Jede Sekunde: HUD, Panel, Countdowns. Bei Zeitende/Vorwarnung den Service Worker anstoßen
+  // (Alarme können sich etwas verspäten).
+  setInterval(() => {
+    JF.screens.tick();
+    if (!sessionRunning() || !ctx.state.session) return;
+    JF.panel.hud(JF.ui.layer('hud').firstChild ? ctx : null);
+    JF.panel.tick(ctx);
+    const st = ctx.state;
+    if (st.phase !== P.ACTIVE) return;
+    const rem = JF.remainingSec(st.session);
+    const s = ctx.settings;
+    if (!st.session.warned && s.warnMin > 0 && rem <= s.warnMin * 60 && !warnAsked) {
+      warnAsked = true;
+      JF.send('getState');
+    }
+    if (rem <= 0 && !timeUpAsked) {
+      timeUpAsked = true;
+      // Läuft gerade ein Video, die frische Restlänge mitschicken (für das Angebot „zu Ende schauen“).
+      JF.player.reportNow().then(() => JF.send('getState'));
+    }
+  }, 1000);
+
+  // Alle 30 s neu filtern: lange Videos fallen nach und nach weg.
+  setInterval(() => {
+    if (sessionRunning()) JF.filter.schedule(ctx, 0);
+  }, 30000);
 })(globalThis);

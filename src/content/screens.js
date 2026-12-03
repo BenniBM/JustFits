@@ -6,7 +6,6 @@
   'use strict';
   const JF = g.JF;
   const h = JF.h;
-  const P = JF.PHASE;
 
   /* ---------- Notausgang (Sperre & Tageslimit) ---------- */
 
@@ -135,7 +134,7 @@
     const err = h('p', { class: 'error' });
     const start = async () => {
       startBtn.disabled = true;
-      const r = await JF.send('startSession', { budgetMin: selected, plan: plan.value });
+      const r = await JF.send('startSession', { budgetMin: selected, plan: plan.value, url: location.href });
       if (!r.ok) {
         err.textContent = r.error;
         startBtn.disabled = false;
@@ -152,7 +151,11 @@
         { class: 'wrap' },
         h('p', { class: 'eyebrow' }, 'YouTube mit Absicht'),
         h('h1', {}, 'Wie viel Zeit nimmst du dir?'),
-        h('p', { class: 'lead' }, 'Leg dein Budget fest, bevor du stöberst. Danach siehst du nur noch Videos, die hineinpassen.'),
+        h(
+          'p',
+          { class: 'lead' },
+          'Ab dem Start läuft die Uhr. Du siehst nur noch Videos, die in deine Restzeit passen – je länger du suchst, desto weniger werden es.'
+        ),
         h(
           'div',
           { class: 'section' },
@@ -196,9 +199,9 @@
   /* ---------- Abschluss + Sperre ---------- */
 
   const REASON = {
-    queue: 'Deine Warteschlange ist durch.',
-    budget: 'Dein Zeitbudget ist aufgebraucht.',
+    time: 'Deine Zeit ist um.',
     manual: 'Du hast die Session beendet.',
+    daily: 'Für heute ist Schluss.',
   };
 
   function graceAvailable(ctx) {
@@ -271,96 +274,69 @@
     return el;
   }
 
-  /* ---------- Auswahlphase auf einer Watch-Seite ---------- */
+  /* ---------- Watch-Seite: Video passt nicht (mehr) ---------- */
 
-  function selectScreen(ctx, info, inQueue, rest) {
-    const rate = ctx.settings.planningRate;
-    const eff = info.durationSec ? JF.effective(info.durationSec, rate) : null;
-    const fits = eff != null && eff <= rest + 0.5;
+  function backToSelection(ctx) {
+    const s = ctx.state.session;
+    location.assign((s && s.lastBrowseUrl) || '/');
+  }
 
-    let action;
-    if (inQueue) {
-      action = [
-        h('p', { class: 'stat' }, '✓ Ist in deiner Session.'),
-        h('button', { class: 'btn secondary', onclick: () => JF.send('removeFromQueue', { id: info.id }) }, 'Wieder entfernen'),
-      ];
-    } else if (info.live) {
-      action = h('p', { class: 'stat' }, 'Livestreams haben kein Ende und passen deshalb nicht in eine Session.');
-    } else if (!info.durationSec) {
-      action = h('p', { class: 'stat' }, 'Länge wird ermittelt …');
-    } else if (fits) {
-      action = h(
-        'button',
-        {
-          class: 'btn primary',
-          onclick: async (e) => {
-            e.currentTarget.disabled = true;
-            const r = await JF.send('addToQueue', { item: { id: info.id, title: info.title, durationSec: info.durationSec } });
-            if (!r.ok) JF.panel.toast(r.error);
-          },
-        },
-        '+ Zur Session'
-      );
-    } else {
-      action = h('p', { class: 'stat' }, `Passt nicht mehr in deine Restzeit (frei: ${JF.formatClock(rest)}).`);
-    }
-
+  function nofitScreen(ctx, info, verdict) {
+    const settings = ctx.settings;
+    const live = info.live || verdict.reason === 'live';
+    const leadEl = h('p', { class: 'lead' });
+    const updateLead = () => {
+      leadEl.textContent = live
+        ? 'Livestreams haben kein Ende und passen deshalb nicht in eine Session.'
+        : `Passt nicht mehr in deine Restzeit (noch ${JF.formatMin(JF.remainingSec(ctx.state.session))}).`;
+    };
+    const rate = settings.planningRate;
     const meta = info.durationSec
-      ? `Länge ${JF.formatClock(info.durationSec)}` + (rate !== 1 ? ` · ≈ ${JF.formatClock(eff)} bei ${JF.rateLabel(rate)}` : '')
+      ? `Länge ${JF.formatClock(info.durationSec)}` +
+        (rate !== 1 ? ` · ≈ ${JF.formatClock(JF.effective(info.durationSec, rate))} bei ${JF.rateLabel(rate)}` : '') +
+        ` · mit Puffer ${JF.formatClock(JF.neededSec(info.durationSec, settings))}`
       : '';
 
-    return h(
+    const el = h(
       'div',
       { class: 'screen dim' },
       h(
         'div',
         { class: 'card' },
-        h('p', { class: 'eyebrow' }, 'Auswahlphase'),
+        h('p', { class: 'eyebrow' }, 'Deine Session läuft'),
         h('h2', {}, info.title || 'Dieses Video'),
-        meta && h('p', { class: 'lead' }, meta),
-        h('div', { class: 'actions' }, action),
-        h('p', { class: 'note' }, 'Abgespielt wird erst, wenn du die Session mit „Los geht’s“ startest.'),
+        leadEl,
+        meta && h('p', { class: 'note', style: 'margin:-8px 0 20px' }, meta),
         h(
           'div',
           { class: 'actions' },
-          h(
-            'button',
-            { class: 'btn link', onclick: () => (history.length > 1 ? history.back() : location.assign('/')) },
-            'Zurück zur Auswahl'
-          )
+          h('button', { class: 'btn primary', onclick: () => backToSelection(ctx) }, 'Zurück zur Auswahl'),
+          h('button', { class: 'btn link', onclick: () => JF.send('endSession') }, 'Session beenden')
         )
       )
     );
+    el._update = updateLead;
+    return el;
   }
 
-  /* ---------- Schauphase, aber falsche Seite ---------- */
+  /* ---------- Verlängerung läuft, aber man ist woanders ---------- */
 
-  function guardScreen(ctx, current, onWatchPage) {
+  function graceScreen(ctx) {
+    const g = ctx.state.session.grace;
     return h(
       'div',
       { class: 'screen dim' },
       h(
         'div',
         { class: 'card' },
-        h('p', { class: 'eyebrow' }, ctx.state.phase === P.GRACE ? 'Letztes Video' : 'Schauphase'),
-        h('h2', {}, 'Deine Session läuft.'),
-        h(
-          'p',
-          { class: 'lead' },
-          onWatchPage
-            ? 'Dieses Video ist nicht in deiner Warteschlange.'
-            : 'Während der Schauphase bleibt es bei deiner Auswahl. Suche und Stöbern sind pausiert.'
-        ),
+        h('p', { class: 'eyebrow' }, 'Letztes Video'),
+        h('h2', {}, 'Deine Zeit ist um.'),
+        h('p', { class: 'lead' }, 'Nur dein letztes Video darf noch zu Ende laufen.'),
         h(
           'div',
           { class: 'actions' },
-          current &&
-            h(
-              'button',
-              { class: 'btn primary block', onclick: () => location.assign(JF.watchUrl(current.id)) },
-              `Weiter mit: ${current.title}`
-            ),
-          h('button', { class: 'btn link', onclick: () => JF.send('cancelSession') }, 'Session jetzt beenden')
+          g && h('button', { class: 'btn primary', onclick: () => location.assign(JF.watchUrl(g.videoId)) }, 'Zurück zum Video'),
+          h('button', { class: 'btn link', onclick: () => JF.send('endSession') }, 'Jetzt beenden')
         )
       )
     );
@@ -385,25 +361,16 @@
         const withGrace = graceAvailable(ctx);
         return { key: `lock:${state.lock.endedAt}:${withGrace}`, make: () => lockScreen(ctx, withGrace) };
       }
-      case 'select': {
-        const s = state.session;
+      case 'nofit': {
         const info = JF.dom.watchInfo() || { id: view.videoId };
-        const inQueue = s.queue.some((q) => q.id === info.id);
-        const rest = s.budgetSec - JF.queueSum(s.queue, settings.planningRate);
+        const v = view.verdict || {};
         return {
-          key: `select:${info.id}:${inQueue}:${info.durationSec}:${info.live}:${Math.round(rest)}:${info.title}`,
-          make: () => selectScreen(ctx, info, inQueue, rest),
+          key: `nofit:${info.id}:${info.durationSec}:${info.live}:${v.reason}:${info.title}`,
+          make: () => nofitScreen(ctx, info, v),
         };
       }
-      case 'guard': {
-        const s = state.session;
-        const current =
-          state.phase === P.GRACE ? s.queue.find((q) => q.id === s.grace.videoId) : s.queue[s.currentIndex] || s.queue[0];
-        return {
-          key: `guard:${view.videoId}:${current && current.id}`,
-          make: () => guardScreen(ctx, current, !!view.videoId),
-        };
-      }
+      case 'grace':
+        return { key: `grace:${state.session.grace && state.session.grace.videoId}`, make: () => graceScreen(ctx) };
       default:
         return { key: null, make: null };
     }

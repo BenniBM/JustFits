@@ -60,11 +60,12 @@
 
     /**
      * Kachel einordnen:
-     *  { kind: 'video', id, title, durationSec } | { kind: 'shorts' | 'live' | 'nodur' | 'other' }
+     *  { kind: 'video', id, title, durationSec } | { kind: 'shorts' | 'live' | 'nodur' | 'ad' | 'other' }
      */
     classify(item) {
       try {
         if (SEL.shortsItems.some((s) => item.matches(s))) return { kind: 'shorts' };
+        if (JF.q(item, SEL.ads)) return { kind: 'ad' };
         const link = JF.q(item, SEL.link);
         const href = (link && link.getAttribute('href')) || '';
         const cached = cache.get(item);

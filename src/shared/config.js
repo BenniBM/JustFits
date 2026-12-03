@@ -14,21 +14,23 @@
     graceMaxMin: 5, // „Video noch zu Ende schauen“ nur, wenn weniger als X Min. übrig
     dailyLimitMin: 0, // Tageslimit über alle Sessions (0 = aus)
     popupStart: true, // Sessions auch über das Popup starten
-    planningRate: 1, // übliche Wiedergabegeschwindigkeit für die Planung
+    planningRate: 1, // übliche Wiedergabegeschwindigkeit für den Filter
+    bufferPct: 15, // Puffer pro Video in Prozent der (effektiven) Länge
+    bufferMinSec: 60, // Mindestpuffer pro Video in Sekunden
   });
 
   JF.BUDGET_CHOICES = [15, 30, 45, 60];
   JF.RATE_CHOICES = [1, 1.25, 1.5, 1.75, 2];
   JF.UNLOCK_PHRASE = 'Ich will jetzt wirklich weiter YouTube schauen';
   JF.UNLOCK_WAIT_SEC = 30;
-  JF.STALE_SESSION_MS = 6 * 60 * 60 * 1000; // vergessene Sessions verfallen
   JF.GRACE_OFFER_MS = 10 * 60 * 1000; // so lange gilt das Angebot „zu Ende schauen“
+  JF.SOON_GONE_SEC = 60; // Kacheln, die in weniger als X s herausfallen, werden ausgegraut
+  JF.LAST_VIDEO_FRESH_MS = 20000; // so alt darf die letzte Fortschrittsmeldung bei Zeitende sein
 
   JF.PHASE = Object.freeze({
     IDLE: 'idle', // keine Session → Startbildschirm
-    SELECTING: 'selecting', // Warteschlange füllen
-    WATCHING: 'watching', // Warteschlange läuft
-    GRACE: 'grace', // Budget leer, aktuelles Video darf zu Ende laufen
+    ACTIVE: 'active', // Session läuft bis endsAt (echte Uhrzeit)
+    GRACE: 'grace', // Zeit um, das letzte Video darf zu Ende laufen
     LOCKED: 'locked', // Abschluss + Sperre
   });
 
@@ -95,7 +97,28 @@
 
   /** Echte Zeit, die ein Video bei der geplanten Geschwindigkeit kostet. */
   JF.effective = (durationSec, rate) => durationSec / (rate > 0 ? rate : 1);
-  JF.queueSum = (queue, rate) => (queue || []).reduce((a, q) => a + JF.effective(q.durationSec, rate), 0);
+
+  /**
+   * Echte Zeit inklusive Puffer, die ein Video in der Restzeit braucht:
+   *   effektiv = dauer / rate,  puffer = max(effektiv × bufferPct / 100, bufferMinSec)
+   */
+  JF.neededSec = (durationSec, settings) => {
+    const set = JF.withDefaults(settings);
+    const eff = JF.effective(Number(durationSec) || 0, Number(set.planningRate) || 1);
+    const buffer = Math.max((eff * (Number(set.bufferPct) || 0)) / 100, Number(set.bufferMinSec) || 0);
+    return eff + buffer;
+  };
+
+  /** Restzeit der Session in Sekunden (echte Uhrzeit bis endsAt), nie negativ. */
+  JF.remainingSec = (session, now = Date.now()) =>
+    session && session.endsAt ? Math.max(0, (session.endsAt - now) / 1000) : 0;
+
+  /** 'fit' | 'soon' (fällt in < SOON_GONE_SEC heraus) | 'out' */
+  JF.fitState = (durationSec, remainingSec, settings) => {
+    const need = JF.neededSec(durationSec, settings);
+    if (!(durationSec > 0) || need > remainingSec) return 'out';
+    return remainingSec < need + JF.SOON_GONE_SEC ? 'soon' : 'fit';
+  };
 
   JF.normalizePhrase = (s) =>
     String(s || '')
@@ -113,4 +136,16 @@
   };
 
   JF.watchUrl = (id) => `https://www.youtube.com/watch?v=${encodeURIComponent(id)}`;
+
+  /** Auswahlseite, zu der nach einem Video zurückgekehrt wird (nur relative YouTube-Pfade). */
+  JF.browseUrl = (href) => {
+    try {
+      const u = new URL(href, 'https://www.youtube.com');
+      if (u.origin !== 'https://www.youtube.com') return null;
+      if (u.pathname === '/watch' || u.pathname.startsWith('/shorts/') || u.pathname.startsWith('/live/')) return null;
+      return (u.pathname + u.search).slice(0, 500);
+    } catch (_) {
+      return null;
+    }
+  };
 })(globalThis);
