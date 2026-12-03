@@ -27,7 +27,7 @@ JustFits makes sure a video like that never shows up in the first place.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/lock-dark.png">
-    <img src="docs/lock-light.png" alt="Wrap-up screen: Done for now. Up next: your plan. A list of the videos you watched and a countdown until YouTube is available again" width="720">
+    <img src="docs/lock-light.png" alt="Wrap-up screen: Done for now. Up next: Touch grass. A list of the videos you watched and a countdown until YouTube is available again" width="720">
   </picture>
 </p>
 
@@ -86,7 +86,7 @@ Via the popup → "Settings", or right-click the icon → "Options":
 
 ## Privacy
 
-Everything stays in your browser (`chrome.storage.local`). There are no servers, no accounts, no tracking and no analytics. The extension needs only three permissions: storage, alarms (for the timer), and access to `www.youtube.com`.
+Everything stays in your browser (`chrome.storage.local`). There are no servers, no accounts, no tracking and no analytics. The extension needs only three permissions: storage, alarms (for the timer), and access to `www.youtube.com`. Full details: [PRIVACY.md](PRIVACY.md).
 
 ## Development
 
@@ -100,6 +100,7 @@ src/popup/, src/options/           popup and settings
 src/shared/                        shared constants and helpers
 tests/sw-test.js                   logic test for the service worker
 tools/make_icons.py                generates the icons
+tools/package.py                   builds the ZIP for the Chrome Web Store
 ```
 
 Logic test (Node, no browser):

@@ -9,4 +9,5 @@ Thumbs.db
 
 # In case tooling is added later
 node_modules/
+dist/
 *.zip

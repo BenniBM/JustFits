@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "JustFits – YouTube with a time budget",
+  "name": "JustFits – Time Budget for YouTube",
   "short_name": "JustFits",
   "version": "0.1.0",
   "description": "YouTube on purpose: set a time budget, see only videos that fit, and stop cleanly when time is up.",

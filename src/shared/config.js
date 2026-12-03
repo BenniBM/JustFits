@@ -91,7 +91,7 @@
   };
 
   JF.formatTimeOfDay = (ts) =>
-    new Date(ts).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    new Date(ts).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 
   JF.rateLabel = (r) => `${r}×`;
 
