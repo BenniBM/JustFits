@@ -2,6 +2,8 @@
 
 **YouTube on purpose instead of on autopilot.** A Chrome extension that asks for your time budget before you start watching, only shows you videos that fit into the time you have left, and gets you out cleanly at the end.
 
+**[Install from the Chrome Web Store](https://chromewebstore.google.com/detail/mpgffgolfkccchidlcplbjfbnoommpbj)**
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/start-dark.png">
@@ -54,7 +56,9 @@ The idea draws on research on *sense of agency* and digital wellbeing, in partic
 
 ## Installation
 
-JustFits is not (yet) in the Chrome Web Store. To load it straight from the source:
+The easiest way is the [Chrome Web Store](https://chromewebstore.google.com/detail/mpgffgolfkccchidlcplbjfbnoommpbj): click "Add to Chrome" and pin the icon (puzzle icon → pin) so you can see the remaining time in the badge.
+
+To load it straight from the source instead:
 
 1. Clone this repository or download it as a ZIP and unpack it.
 2. Open `chrome://extensions` in Chrome and turn on **Developer mode** in the top right.
